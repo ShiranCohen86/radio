@@ -825,25 +825,56 @@ $('#edit').onclick=()=>{ editing=!editing; $('#edit').setAttribute('aria-pressed
 function pick(f){ if(!f) return; ensureCtx(); scanning=false; visited.clear(); holdUntil=0; tune(f,'manual') }
 
 /* ======================= UI: add stations ======================= */
-const API=['https://de1.api.radio-browser.info','https://de2.api.radio-browser.info','https://fi1.api.radio-browser.info','https://nl1.api.radio-browser.info'];
+/* station directory (radio-browser.info): servers come and go, so discover them, ask two at once, and keep recent lists */
+const API_FALLBACK=['https://de1.api.radio-browser.info','https://de2.api.radio-browser.info','https://fi1.api.radio-browser.info','https://at1.api.radio-browser.info','https://nl1.api.radio-browser.info'];
+const shuffle=a=>a.map(x=>[Math.random(),x]).sort((p,q)=>p[0]-q[0]).map(x=>x[1]);
+async function getJson(u,ms){ const r=await fetch(u,{signal:timeout(ms)}); if(!r.ok) throw new Error(r.status); return r.json() }
+function anyOk(ps){ return new Promise((res,rej)=>{ let n=ps.length; ps.forEach(p=>p.then(res,()=>{ if(--n===0) rej(new Error('all failed')) })) }) }
+function apiHosts(){ const c=store.get('apiHosts',null); return shuffle(c&&c.hs&&c.hs.length?c.hs:API_FALLBACK) }
+async function discover(force){
+  const c=store.get('apiHosts',null); if(!force&&c&&Date.now()-c.t<24*3600e3) return;
+  try{ const j=await getJson('https://all.api.radio-browser.info/json/servers',6000);
+    const hs=[...new Set(j.map(x=>x&&x.name).filter(n=>/^[a-z0-9.-]+\.radio-browser\.info$/i.test(n||'')))].map(n=>'https://'+n);
+    if(hs.length) store.set('apiHosts',{t:Date.now(),hs}) }catch{}
+}
 async function api(path){
-  for(const h of [...API].sort(()=>Math.random()-.5)){
-    try{const r=await fetch(h+path,{signal:timeout(8000)}); if(r.ok) return await r.json()}catch{}
+  const hosts=['https://all.api.radio-browser.info',...apiHosts()];
+  for(let i=0;i<hosts.length;i+=2){
+    try{ const j=await anyOk(hosts.slice(i,i+2).map(h=>getJson(h+path,7000).then(x=>{ if(!Array.isArray(x)) throw new Error('bad'); return x })));
+      return j }catch{}
+    if(i===0) discover(true);
   }
   throw new Error('api');
 }
-let results=[], loaded=false;
-async function load(path,label){
-  loaded=true; $('#resInfo').textContent='טוען…'; $('#res').innerHTML='';
-  try{
-    const raw=await api(path), seen=new Set(); let hidden=0;
-    results=raw.map(s=>({id:s.stationuuid,name:(s.name||'').trim(),url:s.url_resolved||s.url,favicon:s.favicon||'',hls:!!s.hls,
+const slim=raw=>{ const seen=new Set(); let hidden=0;
+  const list=raw.map(s=>({id:s.stationuuid,name:(s.name||'').trim(),url:s.url_resolved||s.url,favicon:s.favicon||'',hls:!!s.hls,
       tags:(s.tags||'').split(',').slice(0,3).join(' · ')}))
-      .filter(s=>{ if(!s.url||seen.has(s.name+s.url)) return false; seen.add(s.name+s.url);
-        if(secure&&s.url.startsWith('http:')){hidden++;return false} return true });
-    $('#resInfo').textContent=results.length?`${label} · ${results.length} תחנות${hidden?` · ${hidden} הוסתרו כי אינן מאובטחות`:''}`:'לא נמצאו תחנות';
-    renderRes();
-  }catch{ $('#resInfo').textContent='לא הצלחתי להגיע למאגר התחנות. בדוק חיבור ונסה שוב.' }
+    .filter(s=>{ if(!s.url||!s.name||seen.has(s.name+s.url)) return false; seen.add(s.name+s.url);
+      if(secure&&s.url.startsWith('http:')){hidden++;return false} return true });
+  return {list,hidden} };
+function cacheGet(path){ const c=store.get('dir',{}); return c[path]||null }
+function cachePut(path,v){ const c=store.get('dir',{}); c[path]={t:Date.now(),list:v.list,hidden:v.hidden};
+  const keys=Object.keys(c).sort((a,b)=>c[b].t-c[a].t); keys.slice(8).forEach(k=>delete c[k]); store.set('dir',c) }
+let results=[], loaded=false, loadTok=0, lastLoad=null;
+function showRes(v,label,note){
+  results=v.list;
+  $('#resInfo').textContent=results.length?`${label} · ${results.length} תחנות${v.hidden?` · ${v.hidden} הוסתרו כי אינן מאובטחות`:''}${note||''}`:'לא נמצאו תחנות';
+  renderRes();
+}
+async function load(path,label){
+  const t=++loadTok; loaded=true; lastLoad=[path,label];
+  const cached=cacheGet(path);
+  if(cached){ showRes(cached,label) } else { $('#resInfo').textContent='טוען…'; $('#res').innerHTML='' }
+  if(cached&&Date.now()-cached.t<6*3600e3) return;
+  try{
+    const v=slim(await api(path)); if(t!==loadTok) return;
+    cachePut(path,v); showRes(v,label);
+  }catch{
+    if(t!==loadTok) return;
+    if(cached) return showRes(cached,label,' · מהזיכרון, המאגר לא זמין כרגע');
+    $('#resInfo').innerHTML='המאגר לא ענה. <button class="btn2" id="retry" style="min-height:2rem;margin-inline-start:.4rem">נסה שוב</button>';
+    $('#retry').onclick=()=>load(path,label);
+  }
 }
 function renderRes(){
   $('#res').innerHTML=results.map((s,i)=>{const f=favs.some(x=>x.id===s.id);
@@ -1022,6 +1053,7 @@ $('#instBtn').onclick=async()=>{ if(!installEvt) return; installEvt.prompt(); tr
 
 /* ======================= start ======================= */
 applyTV(); syncSet(); renderFavs(); renderNow();
+discover(false);
 go((location.hash||'#radio').slice(1),false);
 if(!favs.length&&!location.hash) go('add',false);
 if(isTV()) setTimeout(focusFirst,300);
