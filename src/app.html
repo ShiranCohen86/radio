@@ -1,0 +1,1032 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#e9e6df" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0e0f11" media="(prefers-color-scheme: dark)">
+<title>רק מוזיקה – רדיו חכם</title>
+<meta name="description" content="רדיו שעובר אוטומטית בין התחנות המועדפות כשמתחילים דיבורים או פרסומות.">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="רק מוזיקה">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;500;700&family=Secular+One&family=Oswald:wght@500&display=swap" rel="stylesheet">
+<style>
+/* VOICE: a well-made tabletop radio — warm, tactile, calm. IDEA: the app is the radio's front panel.
+   PICTURE: backlit tuning dial with sliding needle + VU meter. COLOUR: panel greys, tuner red, lamp green/amber; dial glows amber at night.
+   TYPE: Secular One (titles), Rubik (text), Oswald (dial numerals). LAYOUT: one screen per view, no page scroll; only lists scroll inside. */
+:root{--bg:#e9e6df;--panel:#f7f5f0;--panel2:#fff;--ink:#1c1b18;--mute:#6e695f;--line:#dad5ca;
+--glass:#f2ead4;--glassInk:#2c2417;--glassLine:#cdbf9c;--glow:transparent;
+--acc:#e0392b;--music:#22b35f;--talk:#ef9a06;--bad:#d9363e;
+--knob:radial-gradient(circle at 35% 30%,#ff6a5b,#d42f22 60%,#a8221a);
+--sh:0 .06rem 0 rgba(255,255,255,.8) inset,0 .6rem 1.8rem rgba(50,40,20,.10),0 .1rem .3rem rgba(50,40,20,.08);
+--r:1.1rem;--safeT:env(safe-area-inset-top,0px);--safeB:env(safe-area-inset-bottom,0px);--safeR:env(safe-area-inset-right,0px);--safeL:env(safe-area-inset-left,0px)}
+@media (prefers-color-scheme:dark){:root{--bg:#0e0f11;--panel:#17181b;--panel2:#1e2024;--ink:#efebe3;--mute:#9b958a;--line:#2b2d32;
+--glass:#160f05;--glassInk:#ffcd7a;--glassLine:#4a3613;--glow:0 0 .5rem rgba(255,184,77,.55);
+--sh:0 .06rem 0 rgba(255,255,255,.04) inset,0 .6rem 1.8rem rgba(0,0,0,.45)}}
+*{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
+html,body{height:100%;margin:0}
+body{background:var(--bg);color:var(--ink);font:1rem/1.45 Rubik,system-ui,sans-serif;overflow:hidden;overscroll-behavior:none}
+button,input{font:inherit;color:inherit}
+button{cursor:pointer;border:0;background:none;padding:0;-webkit-user-select:none;user-select:none}
+[hidden]{display:none!important}
+:focus{outline:none}
+:focus-visible{outline:.19rem solid var(--acc);outline-offset:.15rem}
+.sr{position:absolute;opacity:0;width:1px;height:1px;overflow:hidden}
+svg{display:block}
+input[type=range]{accent-color:var(--acc)}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<div class="app" id="app">
+
+<style>
+.app{height:100vh;height:100dvh;display:grid;grid-template-rows:minmax(0,1fr) auto auto;grid-template-columns:minmax(0,1fr);
+  padding:var(--safeT) var(--safeR) 0 var(--safeL)}
+main{min-height:0;position:relative;grid-row:1}
+.mini{grid-row:2}
+.nav{grid-row:3}
+.view{height:100%;min-height:0;padding:.75rem .9rem .5rem;animation:vin .25s ease}
+@keyframes vin{from{opacity:0;transform:translateY(.4rem)}}
+.nav{display:grid;grid-template-columns:repeat(3,1fr);background:var(--panel);border-top:1px solid var(--line);padding:0 0 var(--safeB)}
+.nav .brand{display:none}
+.nb{display:grid;justify-items:center;align-content:center;gap:.15rem;min-height:3.6rem;color:var(--mute);font-size:.78rem;font-weight:500}
+.nb svg{width:1.55rem;height:1.55rem;fill:currentColor}
+.nb[aria-current=page]{color:var(--acc)}
+.nb[aria-current=page] svg{filter:drop-shadow(0 0 .3rem rgba(224,57,43,.35))}
+/* side rail: wide screens, landscape, TV */
+@media (min-width:900px),(orientation:landscape) and (min-width:640px){
+  .app{grid-template-columns:auto minmax(0,1fr);grid-template-rows:minmax(0,1fr) auto}
+  .nav{grid-column:1;grid-row:1/3;grid-template-columns:none;grid-auto-rows:min-content;align-content:start;gap:.4rem;
+    border-top:0;border-inline-start:0;border-inline-end:1px solid var(--line);padding:1rem .5rem calc(1rem + var(--safeB));width:5.6rem}
+  .nav .brand{display:grid;place-items:center;height:3rem;margin-bottom:.6rem}
+  main{grid-column:2;grid-row:1}
+  .mini{grid-column:2}
+  .nb{border-radius:.9rem;min-height:4.2rem}
+  .nb[aria-current=page]{background:var(--panel2);box-shadow:var(--sh)}
+}
+@media (min-width:1200px){.nav{width:7rem}.view{padding:1.2rem 1.6rem 1rem}}
+</style>
+<nav class="nav" id="nav" aria-label="ניווט">
+  <div class="brand"><img src="icons/icon-192.png" alt="" width="40" height="40" style="width:2.6rem;height:2.6rem;border-radius:.7rem"></div>
+  <button class="nb" data-view="radio" aria-current="page"><svg viewBox="0 0 24 24"><path d="M3.2 7.1 17.8 2.4l.6 1.9L9.5 7H20a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V8c0-.4.1-.7.2-.9zM7.5 18a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM13 11v2h6v-2zm0 4v2h6v-2z"/></svg>רדיו</button>
+  <button class="nb" data-view="add"><svg viewBox="0 0 24 24"><path d="M11 5h2v6h6v2h-6v6h-2v-6H5v-2h6z"/></svg>הוספה</button>
+  <button class="nb" data-view="settings"><svg viewBox="0 0 24 24"><path d="M19.4 13a7.6 7.6 0 0 0 0-2l2.1-1.6-2-3.5-2.5 1a7.5 7.5 0 0 0-1.7-1L15 3h-4l-.4 2.7a7.5 7.5 0 0 0-1.7 1l-2.5-1-2 3.5L6.6 11a7.6 7.6 0 0 0 0 2l-2.1 1.6 2 3.5 2.5-1c.5.4 1.1.7 1.7 1L11 21h4l.4-2.7c.6-.3 1.2-.6 1.7-1l2.5 1 2-3.5zM13 15.5a3.5 3.5 0 1 1 0-7 3.5 3.5 0 0 1 0 7z" transform="translate(-1 0)"/></svg>הגדרות</button>
+</nav>
+
+<main>
+<!-- ============ RADIO VIEW ============ -->
+<style>
+.radio{display:grid;grid-template-rows:auto minmax(0,1fr);gap:.75rem}
+.face{background:var(--panel);border-radius:var(--r);box-shadow:var(--sh);padding:.8rem .9rem .9rem;display:grid;gap:.7rem;align-content:start}
+.top{display:flex;align-items:center;justify-content:space-between}
+.top h1{font:1.35rem/1 'Secular One',Rubik,sans-serif;margin:0;display:flex;align-items:center}
+.top h1 i{width:.7rem;height:.7rem;border-radius:50%;background:var(--acc);margin-inline-end:.45rem;box-shadow:0 0 .4rem rgba(224,57,43,.6)}
+.tools{display:flex;align-items:center}
+.badge{font-size:.72rem;font-weight:500;color:var(--mute);border:1px solid var(--line);border-radius:99rem;padding:.12rem .55rem;margin-inline-end:.4rem;white-space:nowrap}
+.badge.on{color:var(--music);border-color:currentColor}
+.ico{width:2.6rem;height:2.6rem;border-radius:50%;display:grid;place-items:center;color:var(--mute)}
+.ico svg{width:1.3rem;height:1.3rem;fill:currentColor}
+/* tuning dial */
+.dial{position:relative;height:4.3rem;border-radius:.8rem;background:var(--glass);border:1px solid var(--glassLine);overflow:hidden;
+  box-shadow:inset 0 .25rem .8rem rgba(0,0,0,.18)}
+.dial::before{content:"";position:absolute;left:4%;right:4%;top:.55rem;height:.9rem;opacity:.55;
+  background:repeating-linear-gradient(to left,var(--glassInk) 0 1px,transparent 1px 1.2%),
+  linear-gradient(var(--glassInk),var(--glassInk)) bottom/100% 1px no-repeat}
+.dial::after{content:"";position:absolute;left:0;right:0;top:0;height:45%;background:linear-gradient(rgba(255,255,255,.18),transparent);pointer-events:none}
+.mk{position:absolute;top:1.6rem;transform:translateX(50%);display:grid;justify-items:center;color:var(--glassInk);text-shadow:var(--glow);min-width:2.2rem;padding:.1rem .2rem;border-radius:.4rem}
+.mk b{font:500 1.05rem/1 Oswald,Rubik,sans-serif}
+.mk small{font-size:.62rem;max-width:4.8rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;opacity:.8}
+.mk.on b{color:var(--acc);text-shadow:none}
+.dial.many .mk small{display:none}
+.needle{position:absolute;top:.3rem;bottom:.3rem;width:.2rem;margin-right:-.1rem;border-radius:.1rem;background:var(--acc);
+  box-shadow:0 0 .5rem rgba(224,57,43,.8);transition:right .9s cubic-bezier(.6,.05,.25,1);right:50%}
+.dial.off .needle{opacity:.35}
+.dial .empty{position:absolute;left:0;right:0;bottom:.6rem;text-align:center;font-size:.85rem;color:var(--glassInk);opacity:.75}
+/* station + status */
+.now{display:grid;grid-template-columns:auto minmax(0,1fr);gap:.8rem;align-items:center}
+.art{width:3.9rem;height:3.9rem;border-radius:.9rem;background:var(--panel2);display:grid;place-items:center;overflow:hidden;
+  font:1.5rem 'Secular One',sans-serif;color:var(--mute);box-shadow:0 0 0 1px var(--line),0 .3rem .8rem rgba(0,0,0,.12)}
+.art img{width:100%;height:100%;object-fit:cover}
+.stn{font:1.55rem/1.1 'Secular One',Rubik,sans-serif;margin:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.status{display:flex;align-items:center;flex-wrap:wrap;margin-top:.3rem;font-size:.92rem;font-weight:500;min-height:1.4rem}
+.lamp{width:.8rem;height:.8rem;border-radius:50%;background:var(--line);margin-inline-end:.45rem;flex:none;transition:background .3s,box-shadow .3s}
+.lamp.music{background:var(--music);box-shadow:0 0 .55rem var(--music)}
+.lamp.talk{background:var(--talk);box-shadow:0 0 .55rem var(--talk)}
+.lamp.bad{background:var(--bad)}
+.lamp.load{background:var(--talk);animation:blink 1s infinite}
+@keyframes blink{50%{opacity:.25}}
+.count{color:var(--talk);margin-inline-start:.6rem;font-variant-numeric:tabular-nums}
+/* VU meter + transport */
+.deck{display:grid;grid-template-columns:minmax(0,1fr);gap:.4rem}
+.vu{display:grid;place-items:center;background:var(--glass);border:1px solid var(--glassLine);border-radius:.8rem;padding:.35rem .5rem .1rem;
+  box-shadow:inset 0 .25rem .8rem rgba(0,0,0,.15)}
+.vu svg{width:100%;max-width:17rem;height:auto;max-height:22vh;overflow:visible}
+.vu .tk{stroke:var(--glassInk);opacity:.6}
+.vu text{fill:var(--glassInk);font:500 11px Rubik,sans-serif;text-anchor:middle}
+.vu #vuN{transform-origin:120px 112px;transition:transform .45s cubic-bezier(.3,1.4,.5,1)}
+.ctl{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:.6rem}
+.knob{width:5rem;height:5rem;border-radius:50%;background:var(--knob);color:#fff;display:grid;place-items:center;
+  box-shadow:0 .5rem 1.2rem rgba(200,40,25,.35),inset 0 -.25rem .5rem rgba(0,0,0,.25),inset 0 .15rem .3rem rgba(255,255,255,.35);transition:transform .12s}
+.knob:active{transform:scale(.95)}
+.knob svg{width:2.1rem;height:2.1rem;fill:currentColor}
+.sq{justify-self:start;display:grid;justify-items:center;gap:.15rem;font-size:.75rem;color:var(--mute);font-weight:500;min-width:3.6rem}
+.sq .b{width:3.2rem;height:3.2rem;border-radius:50%;background:var(--panel2);box-shadow:var(--sh);display:grid;place-items:center;color:var(--ink)}
+.sq .b svg{width:1.4rem;height:1.4rem;fill:currentColor}
+.lever{justify-self:end}
+.lv{width:3.6rem;height:2.1rem;border-radius:99rem;background:var(--line);position:relative;box-shadow:inset 0 .15rem .35rem rgba(0,0,0,.2);transition:background .2s}
+.lv::after{content:"";position:absolute;top:.2rem;right:.2rem;width:1.7rem;height:1.7rem;border-radius:50%;
+  background:linear-gradient(#fff,#ddd);box-shadow:0 .15rem .3rem rgba(0,0,0,.3);transition:right .2s}
+.lever[aria-pressed=true] .lv{background:var(--music)}
+.lever[aria-pressed=true] .lv::after{right:1.7rem}
+.fix{display:grid;grid-template-columns:1fr 1fr;gap:.5rem}
+.fix button{min-height:2.5rem;border-radius:.75rem;border:1px solid var(--line);font-size:.85rem;font-weight:500;color:var(--mute);background:var(--panel)}
+.fix button:active{background:var(--panel2)}
+.volrow{display:none;align-items:center;gap:.6rem;color:var(--mute)}
+.volrow svg{width:1.3rem;height:1.3rem;fill:currentColor;flex:none}
+/* presets */
+.presets{display:grid;grid-template-rows:auto minmax(0,1fr);min-height:0}
+.ph{display:flex;align-items:center;justify-content:space-between;padding:0 .2rem .4rem}
+.ph h2{font:1.1rem 'Secular One',Rubik,sans-serif;margin:0}
+.ph button{min-height:2.4rem;padding:0 .9rem;border-radius:99rem;font-size:.85rem;font-weight:500;color:var(--mute);border:1px solid var(--line)}
+.ph button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.grid{list-style:none;margin:0;padding:.2rem .1rem .4rem;display:grid;grid-template-columns:repeat(auto-fill,minmax(6.4rem,1fr));gap:.55rem;
+  overflow-y:auto;align-content:start;scrollbar-width:thin;-webkit-overflow-scrolling:touch}
+.grid li{display:grid;min-width:0}
+.tile{position:relative;display:grid;justify-items:center;align-content:start;gap:.25rem;padding:.6rem .4rem .5rem;border-radius:1rem;
+  background:var(--panel);box-shadow:var(--sh);text-align:center;min-height:7.4rem;transition:transform .12s,box-shadow .2s}
+.tile:active{transform:scale(.97)}
+.tile .no{position:absolute;top:.35rem;right:.5rem;font:500 .85rem Oswald,sans-serif;color:var(--mute)}
+.tile .d{position:absolute;top:.55rem;left:.55rem;width:.55rem;height:.55rem;border-radius:50%;background:transparent}
+.tile .d.music{background:var(--music);box-shadow:0 0 .4rem var(--music)}
+.tile .d.talk{background:var(--talk);box-shadow:0 0 .4rem var(--talk)}
+.tile .art{width:2.9rem;height:2.9rem;border-radius:.75rem;font-size:1.15rem}
+.tile b{font-weight:500;font-size:.88rem;line-height:1.2;width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tile small{font-size:.7rem;color:var(--mute);line-height:1.2;width:100%;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.tile.on{box-shadow:0 0 0 .14rem var(--acc),var(--sh)}
+.tile.on .no{color:var(--acc)}
+.ed{display:none;grid-template-columns:repeat(3,1fr);margin-top:.3rem;background:var(--panel);border-radius:.7rem;box-shadow:var(--sh)}
+.ed button{min-height:2.4rem;font-size:1.05rem;color:var(--mute)}
+.ed button[disabled]{opacity:.25}
+.grid.editing .ed{display:grid}
+.addtile{border:2px dashed var(--line);background:transparent;box-shadow:none;color:var(--mute);align-content:center;font-weight:500}
+.addtile span{font-size:1.8rem;line-height:1}
+/* short phones: tighten the face */
+@media (max-width:759px){.vu svg{max-height:15vh}}
+@media (max-height:760px) and (max-width:899px){.vu svg{max-height:13vh}.knob{width:4.4rem;height:4.4rem}.dial{height:3.9rem}.mk{top:1.45rem}}
+@media (max-height:640px) and (max-width:899px){.vu{display:none}.fix button{min-height:2.2rem}}
+/* two columns: tablets, landscape, desktop, TV */
+@media (min-width:760px),(orientation:landscape) and (min-width:640px){
+  .radio{grid-template-rows:none;grid-template-columns:minmax(19rem,1fr) minmax(0,1.15fr);gap:1rem}
+  .face{display:flex;flex-direction:column;overflow:hidden}
+  .face>*+*{margin-top:1rem}
+  .top{margin-bottom:auto}
+  .deck{margin-bottom:auto;gap:.7rem}
+  .vu svg{max-height:32vh;max-width:26rem}
+}
+@media (orientation:landscape) and (max-height:560px){
+  .face{gap:.45rem;padding:.6rem .8rem}.vu{display:none}.knob{width:3.8rem;height:3.8rem}.top h1{font-size:1.1rem}.stn{font-size:1.25rem}
+}
+@media (min-width:1024px) and (min-height:640px){.volrow{display:flex}.grid{grid-template-columns:repeat(auto-fill,minmax(8rem,1fr))}.tile{min-height:9rem}.tile .art{width:3.6rem;height:3.6rem}}
+</style>
+<section class="view radio" id="v-radio">
+  <div class="face">
+    <div class="top">
+      <h1><i></i>רק מוזיקה</h1>
+      <div class="tools"><span class="badge" id="aiBadge">AI</span>
+        <button class="ico" id="infoBtn" aria-label="יומן ופרטי זיהוי"><svg viewBox="0 0 24 24"><path d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm1 15h-2v-6h2zm0-8h-2V7h2z"/></svg></button></div>
+    </div>
+    <div class="dial off" id="dial" aria-label="חוגת תחנות"><div id="scale"></div><span class="needle" id="needle"></span></div>
+    <div class="now">
+      <div class="art" id="art">♪</div>
+      <div><p class="stn" id="stName">בחר תחנה</p>
+        <div class="status" aria-live="polite"><span class="lamp" id="lamp"></span><span id="stTxt">כבוי</span><span class="count" id="count"></span></div></div>
+    </div>
+    <div class="deck">
+      <div class="vu"><svg viewBox="0 0 240 124" id="vu" aria-hidden="true"></svg></div>
+      <div class="ctl">
+        <button class="sq lever" id="auto" aria-pressed="true"><span class="lv"></span>אוטומטי</button>
+        <button class="knob" id="play" aria-label="נגן"><svg viewBox="0 0 24 24" id="playIco"><path d="M8 5v14l11-7z"/></svg></button>
+        <button class="sq" id="next" aria-label="לתחנה הבאה"><span class="b"><svg viewBox="0 0 24 24"><path d="M6 6h2v12H6zM20 18l-9-6 9-6z"/></svg></span>הבאה</button>
+      </div>
+      <div class="fix"><button id="isMusic">זו מוזיקה – הישאר</button><button id="isTalk">זה דיבור – עבור</button></div>
+      <label class="volrow"><svg viewBox="0 0 24 24"><path d="M3 9v6h4l5 5V4L7 9zm13.5 3A4.5 4.5 0 0 0 14 8v8a4.5 4.5 0 0 0 2.5-4z"/></svg><span class="sr">עוצמה</span><input type="range" id="volF" min="0" max="1" step="0.01" style="width:100%"></label>
+    </div>
+  </div>
+  <div class="presets">
+    <div class="ph"><h2>התחנות שלי</h2><button id="edit" aria-pressed="false">ערוך</button></div>
+    <ul class="grid" id="favs"></ul>
+  </div>
+</section>
+
+<!-- ============ ADD VIEW ============ -->
+<style>
+.add{display:grid;grid-template-rows:auto auto auto minmax(0,1fr);gap:.6rem}
+.vh{display:flex;align-items:center;justify-content:space-between}
+.vh h2{font:1.35rem 'Secular One',Rubik,sans-serif;margin:0}
+.srch{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:.5rem}
+.field{min-height:3rem;border-radius:.85rem;border:1px solid var(--line);background:var(--panel2);padding:0 .9rem;font-size:1rem;width:100%}
+.btn{min-height:3rem;padding:0 1.1rem;border-radius:.85rem;background:var(--ink);color:var(--bg);font-weight:500}
+.btn2{min-height:2.4rem;padding:0 .9rem;border-radius:99rem;border:1px solid var(--line);font-size:.85rem;font-weight:500;color:var(--mute)}
+.chips{display:flex;overflow-x:auto;scrollbar-width:none;margin:0 -.9rem;padding:0 .9rem}
+.chips::-webkit-scrollbar{display:none}
+.chips button{flex:none;min-height:2.4rem;padding:0 1rem;border-radius:99rem;border:1px solid var(--line);font-size:.88rem;margin-inline-end:.4rem;white-space:nowrap}
+.chips button[aria-selected=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.resbox{display:grid;grid-template-rows:auto minmax(0,1fr);min-height:0;background:var(--panel);border-radius:var(--r);box-shadow:var(--sh);overflow:hidden}
+.resinfo{font-size:.8rem;color:var(--mute);padding:.55rem .9rem;border-bottom:1px solid var(--line);margin:0}
+.res{list-style:none;margin:0;padding:.3rem;overflow-y:auto;display:grid;grid-template-columns:repeat(auto-fill,minmax(17rem,1fr));align-content:start;gap:.1rem .4rem;-webkit-overflow-scrolling:touch}
+.rrow{display:grid;grid-template-columns:auto minmax(0,1fr) auto auto;align-items:center;gap:.5rem;padding:.35rem .4rem;border-radius:.8rem}
+.rrow .art{width:2.6rem;height:2.6rem;border-radius:.65rem;font-size:1rem}
+.rrow .nm{text-align:start;min-height:2.8rem;display:grid;align-content:center}
+.rrow b{font-weight:500;font-size:.92rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rrow small{font-size:.74rem;color:var(--mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ib{width:2.7rem;height:2.7rem;border-radius:50%;display:grid;place-items:center;color:var(--mute);font-size:1.25rem}
+.ib svg{width:1.2rem;height:1.2rem;fill:currentColor}
+.ib.star{color:var(--acc)}
+.rrow.playing{background:var(--panel2)}
+</style>
+<section class="view add" id="v-add" hidden>
+  <div class="vh"><h2>הוספת תחנות</h2><button class="btn2" id="manualBtn">הוספה לפי כתובת</button></div>
+  <form class="srch" id="sForm"><label class="sr" for="q">חיפוש תחנה</label><input class="field" id="q" type="search" placeholder="חיפוש: 88FM, גלגלצ, jazz…" autocomplete="off" enterkeyhint="search"><button class="btn">חפש</button></form>
+  <div class="chips" id="chips" role="tablist">
+    <button data-preset="il" aria-selected="true">ישראל</button><button data-preset="tag:pop">פופ</button><button data-preset="tag:rock">רוק</button>
+    <button data-preset="tag:jazz">ג׳אז</button><button data-preset="tag:80s">שנות ה-80</button><button data-preset="tag:90s">שנות ה-90</button>
+    <button data-preset="tag:chillout">צ׳ילאאוט</button><button data-preset="tag:classical">קלאסי</button><button data-preset="tag:dance">דאנס</button>
+  </div>
+  <div class="resbox"><p class="resinfo" id="resInfo"></p><ul class="res" id="res"></ul></div>
+</section>
+
+<!-- ============ SETTINGS VIEW ============ -->
+<style>
+.set{display:grid;grid-template-rows:auto auto minmax(0,1fr);gap:.6rem}
+.stabs{display:none}
+@media (max-width:759px){.stabs{display:grid;grid-template-columns:repeat(3,1fr);background:var(--panel);border-radius:.8rem;padding:.2rem;box-shadow:var(--sh)}
+.stabs button{min-height:2.5rem;border-radius:.6rem;font-size:.88rem;color:var(--mute)}
+.stabs button[aria-pressed=true]{background:var(--ink);color:var(--bg);font-weight:500}
+.sc:not(.cur){display:none}.sc h3{display:none}.sc{padding-top:.3rem}}
+.sgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(17rem,1fr));gap:.6rem;align-content:start;overflow-y:auto;padding:.1rem .1rem .4rem;-webkit-overflow-scrolling:touch}
+.sc{background:var(--panel);border-radius:var(--r);box-shadow:var(--sh);padding:.25rem .9rem;align-self:start}
+.sc h3{font-size:.78rem;font-weight:500;color:var(--mute);margin:.6rem 0 .1rem}
+.row{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:.2rem .6rem;padding:.45rem 0;border-top:1px solid var(--line);font-size:.92rem;min-height:3rem}
+.sc h3+.row{border-top:0}
+.row output{font-size:.82rem;color:var(--mute);font-variant-numeric:tabular-nums;white-space:nowrap}
+.row input[type=range]{grid-column:1/-1;width:100%;accent-color:var(--acc);margin:0;height:1.6rem}
+.row .hint{grid-column:1/-1;font-size:.74rem;color:var(--mute);line-height:1.3}
+.sw{display:block;width:3.1rem;height:1.8rem;border-radius:99rem;background:var(--line);position:relative;transition:background .2s;flex:none}
+label.row>span:last-child{position:relative}
+.sw::after{content:"";position:absolute;top:.2rem;right:.2rem;width:1.4rem;height:1.4rem;border-radius:50%;background:#fff;box-shadow:0 .1rem .25rem rgba(0,0,0,.3);transition:right .2s}
+.sr:checked+.sw{background:var(--music)}
+.sr:checked+.sw::after{right:1.5rem}
+.sr:focus-visible+.sw{outline:.19rem solid var(--acc);outline-offset:.15rem}
+label.row{cursor:pointer}
+.seg{display:grid;grid-template-columns:repeat(3,1fr);grid-column:1/-1;background:var(--bg);border-radius:.7rem;padding:.2rem}
+.seg button{min-height:2.3rem;border-radius:.55rem;font-size:.85rem;color:var(--mute)}
+.seg button[aria-pressed=true]{background:var(--panel2);color:var(--ink);box-shadow:var(--sh);font-weight:500}
+.about{font-size:.78rem;color:var(--mute);line-height:1.45;padding:.6rem 0}
+</style>
+<section class="view set" id="v-settings" hidden>
+  <div class="vh"><h2>הגדרות</h2></div>
+  <div class="stabs" id="stabs"><button data-t="0" aria-pressed="true">זיהוי</button><button data-t="1" aria-pressed="false">השמעה</button><button data-t="2" aria-pressed="false">מכשיר</button></div>
+  <div class="sgrid">
+    <div class="sc cur">
+      <h3>זיהוי</h3>
+      <label class="row"><span>מודל AI ‏(YAMNet, רץ במכשיר)</span><span><input type="checkbox" class="sr" id="ai"><span class="sw"></span></span></label>
+      <div class="row"><label for="sens">רגישות לדיבור</label><output id="sensV"></output><input type="range" id="sens" min="0" max="100" step="1"></div>
+      <div class="row"><label for="talk">זמן דיבור לפני מעבר</label><output id="talkV"></output><input type="range" id="talk" min="5" max="90" step="5"></div>
+      <div class="row"><label for="probe">בדיקת תחנה לא מנוטרת</label><output id="probeV"></output><input type="range" id="probe" min="4" max="30" step="1"></div>
+    </div>
+    <div class="sc">
+      <h3>השמעה</h3>
+      <div class="row"><label for="mon">ניטור תחנות ברקע</label><output id="monV"></output><input type="range" id="mon" min="0" max="4" step="1">
+        <span class="hint">מאזין בשקט למועדפות הראשונות, כך שהמעבר מיידי. כל תחנה מנוטרת צורכת כ-60MB לשעה.</span></div>
+      <div class="row"><label for="vol">עוצמה</label><output id="volV"></output><input type="range" id="vol" min="0" max="1" step="0.01"></div>
+      <label class="row"><span>להעדיף את התחנות שבראש הרשימה</span><span><input type="checkbox" class="sr" id="prio"><span class="sw"></span></span></label>
+      <label class="row"><span>מסך דלוק בזמן נגינה<br><small style="color:var(--mute)">חובה באייפון כדי שהמעברים יעבדו</small></span><span><input type="checkbox" class="sr" id="wake"><span class="sw"></span></span></label>
+    </div>
+    <div class="sc">
+      <h3>מכשיר</h3>
+      <div class="row"><span>תצוגת טלוויזיה</span><span></span>
+        <div class="seg" id="tvSeg"><button data-tv="auto">אוטומטי</button><button data-tv="on">פעיל</button><button data-tv="off">כבוי</button></div></div>
+      <div class="row" id="instRow"><span id="instTxt">האפליקציה מותקנת</span><button class="btn2" id="instBtn" hidden>התקן</button></div>
+      <p class="about">הזיהוי רץ כולו במכשיר: מודל AI לסיווג קול, ניתוח האות (סטריאו, דינמיקה ותדרי קול) ולמידה של כל תחנה לפי שעה. אין שרת ואין עלות. מאגר התחנות: radio-browser.info.</p>
+    </div>
+  </div>
+</section>
+</main>
+
+<!-- ============ MINI PLAYER ============ -->
+<style>
+.mini{display:grid;grid-template-columns:auto minmax(0,1fr) auto auto;align-items:center;gap:.6rem;margin:0 .6rem .5rem;padding:.45rem .5rem .45rem .45rem;
+  background:var(--panel2);border-radius:1rem;box-shadow:var(--sh);text-align:start}
+.mini .art{width:2.6rem;height:2.6rem;border-radius:.7rem;font-size:1rem}
+.mini b{display:block;font-weight:500;font-size:.92rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mini .status{margin:0;font-size:.75rem;color:var(--mute);min-height:0}
+.mini .lamp{width:.55rem;height:.55rem}
+.mk2{width:2.8rem;height:2.8rem;border-radius:50%;display:grid;place-items:center}
+.mk2 svg{width:1.4rem;height:1.4rem;fill:currentColor}
+.mk2.p{background:var(--knob);color:#fff}
+</style>
+<div class="mini" id="mini" hidden>
+  <div class="art" id="mArt">♪</div>
+  <button class="nm" id="mOpen" style="text-align:start"><b id="mName"></b><span class="status"><span class="lamp" id="mLamp"></span><span id="mTxt"></span></span></button>
+  <button class="mk2" id="mNext" aria-label="לתחנה הבאה"><svg viewBox="0 0 24 24"><path d="M6 6h2v12H6zM20 18l-9-6 9-6z"/></svg></button>
+  <button class="mk2 p" id="mPlay" aria-label="נגן"><svg viewBox="0 0 24 24" id="mIco"><path d="M8 5v14l11-7z"/></svg></button>
+</div>
+</div>
+
+<!-- ============ SHEETS ============ -->
+<style>
+.scrim{position:fixed;top:0;right:0;bottom:0;left:0;background:rgba(0,0,0,.45);display:grid;align-items:end;justify-items:center;z-index:10;animation:fade .2s}
+@keyframes fade{from{opacity:0}}
+.sheet{width:100%;max-width:36rem;max-height:85vh;overflow-y:auto;background:var(--panel);border-radius:1.3rem 1.3rem 0 0;padding:1rem 1.1rem calc(1rem + var(--safeB));
+  display:grid;gap:.7rem;animation:up .25s ease}
+@keyframes up{from{transform:translateY(2rem)}}
+@media (min-width:760px){.scrim{align-items:center}.sheet{border-radius:1.3rem}}
+.sheet h2{font:1.2rem 'Secular One',Rubik,sans-serif;margin:0}
+.shd{display:flex;align-items:center;justify-content:space-between}
+.log{list-style:none;margin:0;padding:0;font-size:.88rem;color:var(--mute)}
+.log li{padding:.3rem 0;border-top:1px dashed var(--line)}
+.log time{font-variant-numeric:tabular-nums;margin-inline-end:.5rem;color:var(--ink)}
+.dbg{font-size:.75rem;color:var(--mute);direction:ltr;text-align:left;font-variant-numeric:tabular-nums;overflow-wrap:anywhere;background:var(--bg);border-radius:.6rem;padding:.6rem;margin:0}
+</style>
+<div class="scrim" id="infoSheet" hidden><div class="sheet" role="dialog" aria-label="יומן ופרטי זיהוי">
+  <div class="shd"><h2>מה קורה עכשיו</h2><button class="ico" data-close aria-label="סגור"><svg viewBox="0 0 24 24"><path d="m6.4 5 5.6 5.6L17.6 5 19 6.4 13.4 12l5.6 5.6-1.4 1.4-5.6-5.6L6.4 19 5 17.6l5.6-5.6L5 6.4z"/></svg></button></div>
+  <p class="dbg" id="monState"></p>
+  <ul class="log" id="log"><li>עדיין אין אירועים</li></ul>
+  <p class="dbg" id="dbg">פרטי הזיהוי יופיעו כשתחנה תתנגן</p>
+</div></div>
+<div class="scrim" id="addSheet" hidden><div class="sheet" role="dialog" aria-label="הוספה לפי כתובת">
+  <div class="shd"><h2>הוספה לפי כתובת סטרים</h2><button class="ico" data-close aria-label="סגור"><svg viewBox="0 0 24 24"><path d="m6.4 5 5.6 5.6L17.6 5 19 6.4 13.4 12l5.6 5.6-1.4 1.4-5.6-5.6L6.4 19 5 17.6l5.6-5.6L5 6.4z"/></svg></button></div>
+  <form id="aForm" style="display:grid;gap:.6rem">
+    <input class="field" id="aName" placeholder="שם התחנה" required>
+    <input class="field" id="aUrl" placeholder="https://…/stream.mp3 או ‎.m3u8" dir="ltr" required>
+    <button class="btn">הוסף למועדפים</button>
+  </form>
+</div></div>
+
+<!-- ============ TV ============ -->
+<style>
+html.tv{font-size:1.04vw}
+html.tv body{cursor:default}
+html.tv .app{padding:3.5vh 3vw 3vh}
+html.tv .nav{width:7.5rem;border:0;background:transparent}
+html.tv .nb[aria-current=page]{background:var(--panel)}
+html.tv .view{padding:0 1.2rem}
+html.tv .radio{grid-template-columns:minmax(0,1fr) minmax(0,1.2fr)}
+html.tv .volrow{display:flex}
+html.tv .grid{grid-template-columns:repeat(4,minmax(0,1fr))}
+html.tv .tile{min-height:9.5rem}
+html.tv .tile .art{width:3.8rem;height:3.8rem}
+html.tv .mini{margin:0 0 0 0}
+html.tv :focus{outline:.22rem solid var(--acc);outline-offset:.2rem;box-shadow:0 0 1.4rem rgba(224,57,43,.45)}
+html.tv .tile:focus,html.tv .nb:focus,html.tv .rrow button:focus{transform:scale(1.06)}
+html.tv .tile,html.tv .nb{transition:transform .15s}
+html.tv .fix button,html.tv .ph button{min-height:2.8rem}
+</style>
+<script>
+/* decide TV mode before first paint */
+(function(){try{var m=(JSON.parse(localStorage.getItem('rm.cfg')||'{}').tv)||'auto';
+var ua=navigator.userAgent;var tv=/SMART-TV|SmartTV|Tizen|Web0S|webOS|NetCast|HbbTV|BRAVIA|AFT[A-Z]|GoogleTV|Android TV|CrKey|Large Screen|AppleTV|Roku/i.test(ua);
+if(m==='on'||(m==='auto'&&tv))document.documentElement.classList.add('tv')}catch(e){}})();
+</script>
+
+<script>
+{
+/* ======================= core state ======================= */
+const $=s=>document.querySelector(s);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const store={get(k,d){try{const v=localStorage.getItem('rm.'+k);return v?JSON.parse(v):d}catch{return d}},set(k,v){try{localStorage.setItem('rm.'+k,JSON.stringify(v))}catch{}}};
+const isIOS=/iP(hone|ad|od)/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
+let favs=store.get('favs',[]);
+const cfg=Object.assign({sens:50,talkSec:20,probeSec:8,vol:.9,auto:true,prio:false,mon:isIOS?0:2,ai:true,wake:isIOS,tv:'auto'},store.get('cfg',{}));
+const stats=store.get('stats',{}), stereoMem=store.get('stereo',{});
+const saveCfg=()=>store.set('cfg',cfg), saveFavs=()=>store.set('favs',favs);
+const thr=()=>0.78-cfg.sens/100*0.42;
+const secure=location.protocol==='https:';
+const MP='https://cdn.jsdelivr.net/npm/@mediapipe/tasks-audio@1.2.3';
+const MODEL='https://storage.googleapis.com/mediapipe-models/audio_classifier/yamnet/float32/1/yamnet.tflite';
+const timeout=ms=>{const c=new AbortController(); setTimeout(()=>c.abort(),ms); return c.signal};
+
+/* ======================= audio graph ======================= */
+let ctx,master,sink,tapOK=false,tapP=null;
+const TAP=`class Tap extends AudioWorkletProcessor{constructor(){super();this.N=4096;this.n=0;this.a()}
+a(){this.L=new Float32Array(this.N);this.R=new Float32Array(this.N);this.m=true}
+process(inp){const c=inp[0];if(c&&c.length){const l=c[0],r=c[1]||c[0];if(c[1])this.m=false;const k=Math.min(l.length,this.N-this.n);
+this.L.set(l.subarray(0,k),this.n);this.R.set(r.subarray(0,k),this.n);this.n+=k;
+if(this.n>=this.N){this.port.postMessage({L:this.L,R:this.R,mono:this.m},[this.L.buffer,this.R.buffer]);this.a();this.n=0}}return true}}
+registerProcessor('tap',Tap);`;
+function ensureCtx(){
+  if(!ctx){
+    const AC=window.AudioContext||window.webkitAudioContext; ctx=new AC({latencyHint:'playback'});
+    master=ctx.createGain(); master.gain.value=cfg.vol; master.connect(ctx.destination);
+    sink=ctx.createGain(); sink.gain.value=0; sink.connect(ctx.destination);
+    tapP=ctx.audioWorklet?ctx.audioWorklet.addModule(URL.createObjectURL(new Blob([TAP],{type:'text/javascript'}))).then(()=>tapOK=true,()=>false):Promise.resolve(false);
+    unlockPool();
+  }
+  if(ctx.state!=='running') ctx.resume().catch(()=>{});
+  return tapP;
+}
+function makeTap(cb){
+  let n;
+  if(tapOK){ n=new AudioWorkletNode(ctx,'tap',{numberOfInputs:1,numberOfOutputs:1,outputChannelCount:[1],channelCount:2,channelCountMode:'max'});
+    n.port.onmessage=e=>cb(e.data.L,e.data.R,e.data.mono); }
+  else { n=ctx.createScriptProcessor(4096,2,1);
+    n.onaudioprocess=e=>{const b=e.inputBuffer; cb(b.getChannelData(0).slice(),b.numberOfChannels>1?b.getChannelData(1).slice():null,b.numberOfChannels<2)}; }
+  n.connect(sink); return n;
+}
+let SILENT=null;
+function silentURL(){
+  if(SILENT) return SILENT; const n=800,b=new ArrayBuffer(44+n*2),v=new DataView(b),w=(o,s)=>s.split('').forEach((c,i)=>v.setUint8(o+i,c.charCodeAt(0)));
+  w(0,'RIFF');v.setUint32(4,36+n*2,true);w(8,'WAVEfmt ');v.setUint32(16,16,true);v.setUint16(20,1,true);v.setUint16(22,1,true);
+  v.setUint32(24,8000,true);v.setUint32(28,16000,true);v.setUint16(32,2,true);v.setUint16(34,16,true);w(36,'data');v.setUint32(40,n*2,true);
+  return SILENT=URL.createObjectURL(new Blob([b],{type:'audio/wav'}));
+}
+const pool=[]; const aP=new Audio(); aP.preload='none';
+function newEl(){const el=new Audio(); el.crossOrigin='anonymous'; el.preload='none'; const p={el,src:null,busy:false}; pool.push(p); return p}
+function unlock(el){ el.src=silentURL(); const r=el.play(); if(r) r.then(()=>{ if(el.src===SILENT) el.pause() }).catch(()=>{}) }
+function unlockPool(){ while(pool.length<6) newEl(); pool.forEach(p=>!p.busy&&unlock(p.el)); unlock(aP) }
+function getEl(){ const p=pool.find(x=>!x.busy)||newEl(); p.busy=true; return p }
+function clearEl(a){ a.pause(); a.removeAttribute('src'); try{a.load()}catch{} }
+let hlsP=null;
+function loadHls(){
+  if(window.Hls) return Promise.resolve(Hls.isSupported());
+  return hlsP||=new Promise(r=>{const s=document.createElement('script');
+    s.src='https://cdn.jsdelivr.net/npm/hls.js@1.5.17/dist/hls.min.js';
+    s.onload=()=>r(!!(window.Hls&&Hls.isSupported())); s.onerror=()=>{hlsP=null;r(false)}; document.head.appendChild(s)});
+}
+const isHlsUrl=st=>st.hls||/\.m3u8(\?|$)/i.test(st.url);
+
+/* ======================= signal analysis ======================= */
+const FN=2048, hann=new Float32Array(FN), rev=new Uint16Array(FN), cosT=new Float32Array(FN/2), sinT=new Float32Array(FN/2), re=new Float32Array(FN), im=new Float32Array(FN);
+for(let i=0;i<FN;i++){hann[i]=.5-.5*Math.cos(2*Math.PI*i/(FN-1)); let r=0; for(let b=1,x=i;b<FN;b<<=1,x>>=1) r=(r<<1)|(x&1); rev[i]=r}
+for(let i=0;i<FN/2;i++){cosT[i]=Math.cos(2*Math.PI*i/FN); sinT[i]=Math.sin(2*Math.PI*i/FN)}
+function bands(x){
+  for(let i=0;i<FN;i++){re[rev[i]]=x[i]*hann[i]; im[rev[i]]=0}
+  for(let size=2;size<=FN;size<<=1){const half=size>>1, step=FN/size;
+    for(let i=0;i<FN;i+=size) for(let j=0;j<half;j++){const k=j*step, wr=cosT[k], wi=-sinT[k], a=i+j, b=a+half;
+      const tr=re[b]*wr-im[b]*wi, ti=re[b]*wi+im[b]*wr; re[b]=re[a]-tr; im[b]=im[a]-ti; re[a]+=tr; im[a]+=ti}}
+  const hz=ctx.sampleRate/FN; let tot=0,sp=0;
+  for(let k=1;k<FN/2;k++){const f=k*hz; if(f<80) continue; const p=re[k]*re[k]+im[k]*im[k]; tot+=p; if(f>=250&&f<=3500) sp+=p}
+  return {sp,tot};
+}
+const ramp=(x,a,b)=>Math.min(1,Math.max(0,(x-a)/(b-a)));
+const avg=a=>a.reduce((s,x)=>s+x,0)/(a.length||1);
+
+/* ======================= AI model (YAMNet via MediaPipe) ======================= */
+let clf=null, aiState='off';
+async function loadAI(){
+  if(clf||aiState==='loading'||!cfg.ai) return; aiState='loading'; renderEng();
+  try{
+    const mod=await import(MP+'/audio_bundle.mjs');
+    const fs=await mod.FilesetResolver.forAudioTasks(MP+'/wasm');
+    let model=MODEL;
+    try{ const r=await fetch('yamnet.tflite',{method:'HEAD'}); if(r.ok) model='yamnet.tflite' }catch{}
+    clf=await mod.AudioClassifier.createFromOptions(fs,{baseOptions:{modelAssetPath:model},maxResults:-1});
+    aiState='on';
+  }catch(e){ console.warn('AI load failed',e); aiState='fail' }
+  renderEng();
+}
+const SPEECH=['speech','narration, monologue','conversation','male speech, man speaking','female speech, woman speaking','child speech, kid speaking','speech synthesizer'];
+function runAI(pr){
+  if(!clf||pr.filled<pr.ring.length) return;
+  const n=pr.ring.length, buf=new Float32Array(n); buf.set(pr.ring.subarray(pr.ri)); buf.set(pr.ring.subarray(0,pr.ri),n-pr.ri);
+  let res; try{ res=clf.classify(buf,ctx.sampleRate) }catch(e){ console.warn(e); aiState='fail'; clf=null; renderEng(); return }
+  const cats=res?.[res.length-1]?.classifications?.[0]?.categories; if(!cats?.length) return;
+  const sc={}; for(const c of cats) sc[(c.categoryName||c.displayName||'').toLowerCase()]=c.score;
+  const g=k=>sc[k]||0;
+  const sp=Math.max(...SPEECH.map(g)), sing=Math.max(g('singing'),g('choir'),g('rapping')), mu=Math.max(g('music'),g('musical instrument'),sing);
+  let t=sp/(sp+mu+.05); if(sing>.3) t*=.6; if(sp<.08&&mu<.08) t=.5;
+  pr.yam.push(t); if(pr.yam.length>4) pr.yam.shift();
+  pr.top=cats.slice().sort((a,b)=>b.score-a.score).slice(0,3).map(c=>`${c.categoryName} ${c.score.toFixed(2)}`).join(' · ');
+}
+
+/* ======================= Probe: one live stream + its analysis ======================= */
+const probes=new Map();
+class Probe{
+  constructor(st){
+    this.st=st; this.p=getEl(); this.el=this.p.el; this.hls=null; this.ok=false; this.dead=false; this.starting=true;
+    this.frames=[]; this.ring=new Float32Array(Math.round(ctx.sampleRate)); this.ri=0; this.filled=0;
+    this.yam=[]; this.prob=.5; this.heur=null; this.stereoSeen=stereoMem[st.id]||0; this.top=''; this.lastCls=0;
+    this.lastT=-1; this.lastMove=performance.now(); this.failed=false;
+    this.out=ctx.createGain(); this.out.gain.value=0; this.out.connect(master);
+  }
+  start(){
+    return new Promise(async res=>{
+      const a=this.el; let done=false;
+      const fin=v=>{ if(done)return; done=true; clearTimeout(to); a.removeEventListener('playing',ok); a.removeEventListener('error',bad);
+        this.starting=false; this.ok=v&&!this.dead; if(!this.ok) this.stop(); else a.addEventListener('error',()=>this.failed=true); res(this.ok) };
+      const ok=()=>fin(true), bad=()=>fin(false), to=setTimeout(()=>fin(false),12000);
+      a.addEventListener('playing',ok); a.addEventListener('error',bad);
+      if(!this.p.src) this.p.src=ctx.createMediaElementSource(a);
+      try{this.p.src.disconnect()}catch{}
+      this.p.src.connect(this.out); this.tap=makeTap((L,R,m)=>this.onChunk(L,R,m)); this.p.src.connect(this.tap);
+      if(isHlsUrl(this.st)&&!a.canPlayType('application/vnd.apple.mpegurl')){
+        if(!(await loadHls())||this.dead) return fin(false);
+        this.hls=new Hls(); this.hls.on(Hls.Events.ERROR,(e,d)=>{ if(d.fatal){ this.failed=true; fin(false) } });
+        this.hls.on(Hls.Events.MANIFEST_PARSED,()=>a.play().catch(()=>{}));
+        this.hls.loadSource(this.st.url); this.hls.attachMedia(a);
+      } else { a.src=this.st.url; const r=a.play(); if(r) r.catch(e=>{ if(e.name==='NotAllowedError') fin(false) }) }
+    });
+  }
+  stop(){
+    if(this.dead) return; this.dead=true; this.ok=false;
+    if(this.hls){this.hls.destroy();this.hls=null}
+    clearEl(this.el);
+    try{this.p.src.disconnect()}catch{} try{this.tap.disconnect(); if(this.tap.port) this.tap.port.onmessage=null; else this.tap.onaudioprocess=null}catch{}
+    try{this.out.disconnect()}catch{}
+    this.p.busy=false;
+  }
+  audible(on,fade=1.2){
+    const g=this.out.gain,t=ctx.currentTime; g.cancelScheduledValues(t); g.setValueAtTime(g.value,t); g.linearRampToValueAtTime(on?1:0,t+fade);
+  }
+  onChunk(L,R,mono){
+    if(this.dead) return;
+    const n=L.length, mid=new Float32Array(n); let s=0,z=0,eL=0,eR=0,eS=0,eM=0;
+    for(let i=0;i<n;i++){const l=L[i], r=R?R[i]:l, m=(l+r)/2; mid[i]=m; s+=m*m; if(i&&(m>=0)!==(mid[i-1]>=0)) z++; eL+=l*l; eR+=r*r; eS+=(l-r)*(l-r); eM+=(l+r)*(l+r)}
+    const monoish=mono||!R||eM<1e-9||Math.min(eL,eR)<.01*Math.max(eL,eR);
+    const b=bands(mid);
+    this.frames.push({rms:Math.sqrt(s/n),zcr:z/n,sp:b.sp,tot:b.tot,side:monoish?0:eS/eM});
+    if(this.frames.length>60) this.frames.shift();
+    const N=this.ring.length; for(let i=0;i<n;i++){this.ring[this.ri]=mid[i]; this.ri=(this.ri+1)%N} this.filled=Math.min(N,this.filled+n);
+  }
+  heuristic(){
+    const f=this.frames, n=f.length; if(n<20) return null;
+    const mean=avg(f.map(x=>x.rms)); if(mean<.002) return {silent:true,p:1};
+    const ler=f.filter(x=>x.rms<.5*mean).length/n;
+    const dbs=f.map(x=>20*Math.log10(x.rms+1e-6)), top=Math.max(...dbs), cl=dbs.map(d=>Math.max(d,top-40));
+    const dm=avg(cl), dbStd=Math.sqrt(avg(cl.map(d=>(d-dm)*(d-dm))));
+    const act=f.filter(x=>x.rms>.3*mean), zm=avg(act.map(x=>x.zcr)), zcv=Math.sqrt(avg(act.map(x=>(x.zcr-zm)*(x.zcr-zm))))/(zm||1);
+    const spR=f.reduce((a,x)=>a+x.sp,0)/(f.reduce((a,x)=>a+x.tot,0)||1);
+    const side=avg(act.map(x=>x.side));
+    if(side>this.stereoSeen){ this.stereoSeen=side; if(side>.05&&!(stereoMem[this.st.id]>.05)){ stereoMem[this.st.id]=side; store.set('stereo',stereoMem) } }
+    const stereo=this.stereoSeen>.05;
+    const sDyn=(ramp(ler,.15,.42)+ramp(dbStd,4,10))/2, sZ=ramp(zcv,.4,1), sB=ramp(spR,.6,.88), sW=1-ramp(side,.015,.08);
+    const p=stereo?.35*sW+.3*sDyn+.175*sZ+.175*sB:.5*sDyn+.25*sZ+.25*sB;
+    return {p,ler,dbStd,zcv,spR,side,stereo};
+  }
+  update(){
+    const h=this.heur=this.heuristic(); if(!h) return;
+    let p=h.p; if(cfg.ai&&clf&&this.yam.length) p=.7*avg(this.yam)+.3*h.p;
+    if(h.silent) p=1;
+    this.prob+=(p-this.prob)*(this===main?.18:.35);
+  }
+  get ready(){ return this.ok&&this.frames.length>=20 }
+}
+function dropProbe(pr){ pr.stop(); if(probes.get(pr.st.id)===pr) probes.delete(pr.st.id) }
+
+/* ======================= playback control ======================= */
+let cur=null, main=null, plain=false, playing=false, tok=0;
+const corsOk=store.get('cors',{}), deadUntil={};
+let talkT=0,musicT=0,scanning=false,holdUntil=0;
+const visited=new Set();
+function swapMain(pr){
+  const old=main; main=pr; plain=false; stopPlain(); pr.audible(true);
+  if(old&&old!==pr){ old.audible(false); setTimeout(()=>{ if(old!==main&&!wantedIds().has(old.st.id)) dropProbe(old) },1600) }
+  talkT=0; musicT=0; renderNow(); renderFavs();
+}
+function stopPlain(){ clearEl(aP); plain=false }
+function playPlain(st,t){
+  return new Promise(res=>{
+    let done=false; const fin=v=>{ if(done)return; done=true; clearTimeout(to); aP.onplaying=aP.onerror=null; if(!v&&t===tok) clearEl(aP); res(v&&t===tok) };
+    const to=setTimeout(()=>fin(false),12000);
+    aP.onplaying=()=>fin(true); aP.onerror=()=>fin(false); aP.volume=cfg.vol;
+    if(isHlsUrl(st)&&!aP.canPlayType('application/vnd.apple.mpegurl')) return fin(false);
+    aP.src=st.url; const r=aP.play(); if(r) r.catch(e=>{ if(e.name==='NotAllowedError') fin(false) });
+  });
+}
+async function tune(st,why){
+  const t=++tok; cur=st; playing=true; wakeOn(); setStatus('load','מתחבר…'); renderNow(); renderFavs(); setMeta();
+  await ensureCtx(); if(t!==tok) return; loadAI();
+  const have=probes.get(st.id);
+  if(have&&have.ok){ swapMain(have); return }
+  if(corsOk[st.url]!==false){
+    const pr=new Probe(st); probes.set(st.id,pr);
+    const ok=await pr.start(); setCors(st.url,ok);
+    if(t!==tok){ if(!wantedIds().has(st.id)) dropProbe(pr); return }
+    if(ok){ swapMain(pr); return }
+    probes.delete(st.id);
+  }
+  if(main){ const old=main; main=null; old.audible(false,.3); setTimeout(()=>{ if(!wantedIds().has(old.st.id)) dropProbe(old) },400) }
+  const ok=await playPlain(st,t); if(t!==tok) return;
+  if(ok){ plain=true; lastPT=-1; lastPMove=performance.now(); renderNow(); return }
+  delete corsOk[st.url];
+  deadUntil[st.id]=Date.now()+5*60e3; log(`${st.name} לא מגיבה`); setStatus('bad','לא מצליח להתחבר');
+  if(cfg.auto&&favs.length>1&&why!=='retry') return next('fail');
+  playing=false; renderNow();
+}
+function pause(){ wakeOff(); tok++; for(const pr of [...probes.values()]) dropProbe(pr); main=null; stopPlain(); playing=false; setStatus('','מושהה'); renderNow(); renderFavs() }
+function setCors(url,v){ corsOk[url]=v; const keep={}; for(const k in corsOk) if(corsOk[k]===true) keep[k]=true; store.set('cors',keep) }
+
+function wantedIds(){
+  const s=new Set(); if(!playing||cfg.mon<=0) return s; const now=Date.now();
+  favs.filter(f=>f.id!==cur?.id&&corsOk[f.url]!==false&&!(deadUntil[f.id]>now)).slice(0,cfg.mon).forEach(f=>s.add(f.id)); return s;
+}
+async function manageMonitors(){
+  if(!ctx||!playing) return; const want=wantedIds();
+  for(const pr of [...probes.values()]) if(pr!==main&&!pr.starting&&!want.has(pr.st.id)) dropProbe(pr);
+  if([...probes.values()].some(p=>p.starting)) return;
+  const f=favs.find(x=>want.has(x.id)&&!probes.has(x.id)); if(!f) return;
+  const pr=new Probe(f); probes.set(f.id,pr);
+  const ok=await pr.start(); setCors(f.url,ok);
+  if(!ok){ if(probes.get(f.id)===pr) probes.delete(f.id) }
+  else if(!wantedIds().has(f.id)&&pr!==main) dropProbe(pr);
+  updFavStatus();
+}
+
+/* ======================= per-station learning by time of day ======================= */
+const slot=()=>{const d=new Date(); return d.getHours()*12+Math.floor(d.getMinutes()/5)};
+function learn(){
+  const s=slot(), T=thr();
+  for(const pr of probes.values()){ if(!pr.ready) continue;
+    const st=stats[pr.st.id]||(stats[pr.st.id]={}), c=st[s]||(st[s]=[0,0]); c[pr.prob<T?0:1]++; if(c[0]+c[1]>600){c[0]>>=1;c[1]>>=1} }
+}
+function hist(id){
+  const st=stats[id]; if(!st) return null; const s=slot(); let m=0,t=0;
+  for(const k of [s-1,s,s+1]){const c=st[(k+288)%288]; if(c){m+=c[0];t+=c[1]}}
+  return m+t>=40?m/(m+t):null;
+}
+
+/* ======================= decision loop ======================= */
+let lastPT=-1,lastPMove=0,ticks=0;
+function tick(){
+  const now=performance.now(); ticks++;
+  for(const pr of [...probes.values()]){
+    if(!pr.ok) continue; pr.update();
+    const a=pr.el; if(a.currentTime!==pr.lastT){pr.lastT=a.currentTime; pr.lastMove=now}
+    if(pr.failed||now-pr.lastMove>15000){
+      deadUntil[pr.st.id]=Date.now()+2*60e3;
+      if(pr===main){ log(`${pr.st.name}: השידור נתקע`); dropProbe(pr); main=null; favs.length>1?next('fail'):tune(pr.st,'retry') }
+      else dropProbe(pr);
+    }
+  }
+  if(clf&&cfg.ai){ let n=0;
+    for(const pr of probes.values()){ if(!pr.ok||n>=2) continue; const iv=pr===main?1000:2500; if(now-pr.lastCls>=iv){pr.lastCls=now; runAI(pr); n++} } }
+  decide();
+  if(ticks%4===0){ learn(); updFavStatus(); renderEng() }
+  if(ticks%20===0){ manageMonitors(); store.set('stats',stats) }
+}
+setInterval(tick,250);
+function decide(){
+  if(!playing||!cur) return;
+  if(plain){
+    if(aP.currentTime!==lastPT){lastPT=aP.currentTime; lastPMove=performance.now()}
+    else if(performance.now()-lastPMove>15000){ log(`${cur.name}: השידור נתקע`); return favs.length>1?next('fail'):tune(cur,'retry') }
+    setStatus('','מנגן · ללא זיהוי'); renderMeter(null); setCount(''); return;
+  }
+  if(!main||!main.ok) return;
+  const h=main.heur; if(!h){ setStatus('load','מאזין…'); renderMeter(null); return }
+  const T=thr(), talk=h.silent||main.prob>=T, dt=.25;
+  if(talk){ talkT+=dt; musicT=0 } else { musicT+=dt; talkT=musicT>4?0:Math.max(0,talkT-dt*.5) }
+  if(musicT>30){ scanning=false; visited.clear() }
+  setStatus(talk?'talk':'music', h.silent?'שקט':talk?'דיבור / פרסומת':'מוזיקה');
+  renderMeter(main.prob);
+  const limit=scanning?cfg.probeSec:cfg.talkSec, held=Date.now()<holdUntil;
+  setCount(!cfg.auto?'':held?'הכל בדיבורים – בודק שוב בקרוב':talk&&talkT>1?`עובר בעוד ${Math.max(0,Math.ceil(limit-talkT))} שנ׳`:'');
+  if(cfg.auto&&!held&&talkT>=limit) next('talk');
+}
+function next(reason){
+  if(!favs.length) return;
+  const now=Date.now(), i=cur?favs.findIndex(f=>f.id===cur.id):-1, L=favs.length;
+  if(reason==='manual'){
+    const order=[...favs.slice(i+1),...favs.slice(0,Math.max(i,0))].filter(f=>f.id!==cur?.id);
+    scanning=false; visited.clear(); holdUntil=0; if(order[0]){ log(`דילוג → ${order[0].name}`); tune(order[0],'manual') } return;
+  }
+  if(cur) visited.add(cur.id);
+  const T=thr();
+  const cands=favs.map((f,idx)=>({f,idx})).filter(({f})=>f.id!==cur?.id&&!(deadUntil[f.id]>now)&&(reason==='fail'||corsOk[f.url]!==false));
+  for(const c of cands){
+    const pr=probes.get(c.f.id);
+    if(pr&&pr.ready){ c.live=true; c.score=pr.prob<T?2+(1-pr.prob):-pr.prob }
+    else { const hm=hist(c.f.id); c.score=visited.has(c.f.id)?-5:(hm??.55) }
+    c.score+=cfg.prio?(L-c.idx)*.05:((c.idx-i+L)%L===1?.05:0);
+  }
+  cands.sort((a,b)=>b.score-a.score);
+  const best=cands[0];
+  if(!best||(best.score<0&&reason!=='fail')){
+    visited.clear(); talkT=0; holdUntil=now+60e3; scanning=false;
+    log('בכל המועדפות יש עכשיו דיבורים – נשאר כאן דקה'); return;
+  }
+  scanning=!best.live;
+  log(reason==='talk'?`${cur.name}: דיבורים → ${best.f.name}${best.live?' (שיר מתנגן שם)':''}`:`→ ${best.f.name}`);
+  tune(best.f,reason);
+}
+
+/* ======================= UI: radio face ======================= */
+const PLAY='<path d="M8 5v14l11-7z"/>', PAUSE='<path d="M6 5h4v14H6zM14 5h4v14h-4z"/>';
+function logoHtml(st){
+  const l=esc((st.name||'?').trim()[0]||'?');
+  return st.favicon?`<img src="${esc(st.favicon)}" alt="" referrerpolicy="no-referrer" loading="lazy" onerror="this.replaceWith(document.createTextNode('${l}'))">`:l;
+}
+let lastStatus='';
+function setStatus(cls,txt){
+  const k=cls+txt; if(k===lastStatus) return; lastStatus=k;
+  for(const id of ['#lamp','#mLamp']) $(id).className='lamp '+cls;
+  $('#stTxt').textContent=txt; $('#mTxt').textContent=txt;
+}
+function setCount(t){ if($('#count').textContent!==t) $('#count').textContent=t }
+function renderNow(){
+  $('#stName').textContent=cur?cur.name:'בחר תחנה'; $('#mName').textContent=cur?cur.name:'';
+  const art=cur?logoHtml(cur):'♪'; $('#art').innerHTML=art; $('#mArt').innerHTML=art;
+  $('#playIco').innerHTML=$('#mIco').innerHTML=playing?PAUSE:PLAY;
+  $('#play').setAttribute('aria-label',playing?'השהה':'נגן'); $('#mPlay').setAttribute('aria-label',playing?'השהה':'נגן');
+  if(!playing){ setCount(''); renderMeter(null); if(!cur) setStatus('','כבוי') }
+  placeNeedle(); syncMini();
+}
+/* tuning dial: favorites spread along the scale, right to left */
+const dialPos=(i,n)=>n<2?50:7+86*i/(n-1);
+function renderDial(){
+  const n=favs.length; $('#dial').classList.toggle('many',n>6);
+  $('#scale').innerHTML=n?favs.map((f,i)=>`<button class="mk" data-i="${i}" style="right:${dialPos(i,n)}%" aria-label="${esc(f.name)}"><b>${i+1}</b><small>${esc(f.name)}</small></button>`).join('')
+    :'<span class="empty">הוסף תחנות כדי למלא את החוגה</span>';
+  placeNeedle();
+}
+function placeNeedle(){
+  const i=cur?favs.findIndex(f=>f.id===cur.id):-1;
+  $('#dial').classList.toggle('off',i<0||!playing);
+  if(i>=0) $('#needle').style.right=dialPos(i,favs.length)+'%';
+  document.querySelectorAll('.mk').forEach(m=>m.classList.toggle('on',+m.dataset.i===i));
+}
+$('#scale').onclick=e=>{const b=e.target.closest('.mk'); if(b) pick(favs[+b.dataset.i])};
+/* VU meter: needle sweeps from music (right) to talk (left); red zone past the switch threshold */
+const VC={x:120,y:112,r:96}, ang=p=>60-120*p;
+const pt=(a,r)=>{const t=a*Math.PI/180; return [(VC.x+r*Math.sin(t)).toFixed(1),(VC.y-r*Math.cos(t)).toFixed(1)]};
+function drawVU(){
+  let s=`<path d="M${pt(60,VC.r)} A${VC.r} ${VC.r} 0 0 0 ${pt(-60,VC.r)}" fill="none" class="tk" stroke-width="1.5"/>`;
+  const a0=ang(thr()); s+=`<path id="vuZone" d="M${pt(a0,VC.r-5)} A${VC.r-5} ${VC.r-5} 0 0 0 ${pt(-60,VC.r-5)}" fill="none" stroke="var(--acc)" stroke-width="8" opacity=".85"/>`;
+  for(let k=0;k<=10;k++){const a=ang(k/10), r1=k%5?VC.r-9:VC.r-15; s+=`<line class="tk" x1="${pt(a,r1)[0]}" y1="${pt(a,r1)[1]}" x2="${pt(a,VC.r)[0]}" y2="${pt(a,VC.r)[1]}" stroke-width="${k%5?1:2}"/>`}
+  s+=`<text x="214" y="92">מוזיקה</text><text x="26" y="92">דיבור</text>`;
+  s+=`<text x="120" y="82" style="font-family:Oswald,sans-serif;font-size:13px;opacity:.7" direction="ltr">VU</text>`;
+  s+=`<g id="vuN" style="transform:rotate(0deg)"><line x1="120" y1="112" x2="120" y2="${VC.y-VC.r+4}" stroke="var(--acc)" stroke-width="2.5" stroke-linecap="round"/></g>`;
+  s+=`<circle cx="120" cy="112" r="7" fill="var(--glassInk)"/><circle cx="120" cy="112" r="2.5" fill="var(--acc)"/>`;
+  $('#vu').innerHTML=s;
+}
+let lastP=null;
+function renderMeter(p){
+  const n=$('#vuN'); if(!n) return;
+  if(p==null){ if(lastP!==null){ n.style.transform='rotate(60deg)'; n.style.opacity='.4'; lastP=null } }
+  else { n.style.opacity='1'; n.style.transform=`rotate(${ang(p).toFixed(1)}deg)`; lastP=p }
+  const h=main?.heur;
+  if(!$('#infoSheet').hidden) $('#dbg').textContent=p!=null&&h&&!h.silent?`p ${main.prob.toFixed(2)}/${thr().toFixed(2)}`+(main.yam.length?` · AI ${avg(main.yam).toFixed(2)}`:'')+
+    ` · sig ${h.p.toFixed(2)} · dyn ${h.dbStd.toFixed(1)}dB · voice ${(h.spR*100|0)}% · side ${h.side.toFixed(3)}${h.stereo?'':' mono'}`+(main.top?` · ${main.top}`:''):'פרטי הזיהוי יופיעו כשתחנה תתנגן';
+}
+function renderEng(){
+  const b=$('#aiBadge'), st=cfg.ai?aiState:'off';
+  b.textContent=({off:cfg.ai?'AI':'AI כבוי',loading:'AI נטען…',on:'AI פעיל',fail:'AI לא זמין'})[st]; b.classList.toggle('on',st==='on');
+  const m=[...probes.values()].filter(p=>p!==main&&p.ok).length;
+  $('#monState').textContent=`מודל AI: ${({off:cfg.ai?'ייטען בהפעלה':'כבוי',loading:'נטען',on:'פעיל',fail:'לא זמין – ניתוח אות בלבד'})[st]} · ניטור ברקע: ${playing?m:0} תחנות`;
+}
+const logs=[];
+function log(m){
+  const d=new Date(); logs.unshift(`<li><time>${String(d.getHours()).padStart(2,'0')}:${String(d.getMinutes()).padStart(2,'0')}</time>${esc(m)}</li>`);
+  logs.length=Math.min(logs.length,12); $('#log').innerHTML=logs.join('');
+}
+
+/* ======================= UI: preset tiles ======================= */
+let editing=false;
+function favStatus(f){
+  const pr=probes.get(f.id), T=thr();
+  if(pr&&pr.ready){ const mu=pr.prob<T; return [mu?'music':'talk',(pr===main?'מתנגן · ':'ברקע · ')+(mu?'מוזיקה':'דיבור')] }
+  if(cur?.id===f.id&&plain) return ['','מתנגן · ללא זיהוי'];
+  if(corsOk[f.url]===false) return ['','ללא זיהוי'];
+  const hm=hist(f.id); if(hm!=null) return ['',`בשעה זו ${Math.round(hm*100)}% מוזיקה`];
+  return ['',f.tags||''];
+}
+function updFavStatus(){
+  document.querySelectorAll('#favs .tile[data-i]').forEach(el=>{const f=favs[+el.dataset.i]; if(!f) return; const [c,t]=favStatus(f);
+    const d=el.querySelector('.d'), s=el.querySelector('small'); if(d.className!=='d '+c) d.className='d '+c; if(s.textContent!==t) s.textContent=t});
+}
+function renderFavs(){
+  const L=favs.length;
+  $('#favs').classList.toggle('editing',editing);
+  $('#favs').innerHTML=favs.map((f,i)=>`<li><button class="tile${cur?.id===f.id?' on':''}" data-i="${i}" data-a="play">
+      <span class="no">${i+1}</span><span class="d"></span><span class="art">${logoHtml(f)}</span><b>${esc(f.name)}</b><small></small></button>
+    <div class="ed"><button data-i="${i}" data-a="up" aria-label="הקדם" ${i?'':'disabled'}>→</button><button data-i="${i}" data-a="down" aria-label="הזז אחורה" ${i<L-1?'':'disabled'}>←</button><button data-i="${i}" data-a="del" aria-label="הסר">✕</button></div></li>`).join('')
+    +`<li><button class="tile addtile" data-a="add"><span>+</span>${L?'הוסף תחנה':'הוסף תחנות מוזיקה'}</button></li>`;
+  updFavStatus(); renderDial();
+}
+$('#favs').onclick=e=>{
+  const b=e.target.closest('button'); if(!b) return;
+  const a=b.dataset.a, i=+b.dataset.i;
+  if(a==='add') return go('add');
+  if(a==='play'){ if(editing) return; return pick(favs[i]) }
+  if(a==='up'&&i){ [favs[i-1],favs[i]]=[favs[i],favs[i-1]] }
+  else if(a==='down'&&i<favs.length-1){ [favs[i+1],favs[i]]=[favs[i],favs[i+1]] }
+  else if(a==='del'){ favs.splice(i,1); renderRes() }
+  saveFavs(); renderFavs();
+  const again=document.querySelector(`#favs [data-a="${a}"][data-i="${a==='up'?i-1:a==='down'?i+1:i}"]`); if(again&&!again.disabled) again.focus();
+};
+$('#edit').onclick=()=>{ editing=!editing; $('#edit').setAttribute('aria-pressed',editing); $('#edit').textContent=editing?'סיום':'ערוך'; renderFavs() };
+function pick(f){ if(!f) return; ensureCtx(); scanning=false; visited.clear(); holdUntil=0; tune(f,'manual') }
+
+/* ======================= UI: add stations ======================= */
+const API=['https://de1.api.radio-browser.info','https://de2.api.radio-browser.info','https://fi1.api.radio-browser.info','https://nl1.api.radio-browser.info'];
+async function api(path){
+  for(const h of [...API].sort(()=>Math.random()-.5)){
+    try{const r=await fetch(h+path,{signal:timeout(8000)}); if(r.ok) return await r.json()}catch{}
+  }
+  throw new Error('api');
+}
+let results=[], loaded=false;
+async function load(path,label){
+  loaded=true; $('#resInfo').textContent='טוען…'; $('#res').innerHTML='';
+  try{
+    const raw=await api(path), seen=new Set(); let hidden=0;
+    results=raw.map(s=>({id:s.stationuuid,name:(s.name||'').trim(),url:s.url_resolved||s.url,favicon:s.favicon||'',hls:!!s.hls,
+      tags:(s.tags||'').split(',').slice(0,3).join(' · ')}))
+      .filter(s=>{ if(!s.url||seen.has(s.name+s.url)) return false; seen.add(s.name+s.url);
+        if(secure&&s.url.startsWith('http:')){hidden++;return false} return true });
+    $('#resInfo').textContent=results.length?`${label} · ${results.length} תחנות${hidden?` · ${hidden} הוסתרו כי אינן מאובטחות`:''}`:'לא נמצאו תחנות';
+    renderRes();
+  }catch{ $('#resInfo').textContent='לא הצלחתי להגיע למאגר התחנות. בדוק חיבור ונסה שוב.' }
+}
+function renderRes(){
+  $('#res').innerHTML=results.map((s,i)=>{const f=favs.some(x=>x.id===s.id);
+    return `<li class="rrow${cur?.id===s.id&&playing?' playing':''}"><span class="art">${logoHtml(s)}</span>
+    <div class="nm"><b>${esc(s.name)}</b><small>${esc(s.tags)}</small></div>
+    <button class="ib" data-i="${i}" data-a="try" aria-label="האזן ל${esc(s.name)}"><svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg></button>
+    <button class="ib${f?' star':''}" data-i="${i}" data-a="fav" aria-label="${f?'הסר ממועדפים':'הוסף למועדפים'}">${f?'★':'☆'}</button></li>`}).join('');
+}
+$('#res').onclick=e=>{
+  const b=e.target.closest('button'); if(!b) return; const s=results[+b.dataset.i];
+  if(b.dataset.a==='try'){ pick(s); renderRes() }
+  else { const k=favs.findIndex(x=>x.id===s.id); k<0?favs.push(Object.assign({},s)):favs.splice(k,1); saveFavs(); renderFavs(); renderRes();
+    const again=document.querySelector(`#res [data-a="fav"][data-i="${b.dataset.i}"]`); if(again) again.focus() }
+};
+$('#sForm').onsubmit=e=>{e.preventDefault(); const q=$('#q').value.trim(); if(!q) return; $('#q').blur();
+  document.querySelectorAll('#chips button').forEach(b=>b.setAttribute('aria-selected','false'));
+  load(`/json/stations/search?name=${encodeURIComponent(q)}&hidebroken=true&order=votes&reverse=true&limit=60`,`חיפוש „${q}”`)};
+$('#chips').onclick=e=>{const b=e.target.closest('button'); if(!b) return;
+  document.querySelectorAll('#chips button').forEach(x=>x.setAttribute('aria-selected',String(x===b)));
+  const p=b.dataset.preset;
+  if(p==='il') load('/json/stations/bycountrycodeexact/IL?hidebroken=true&order=votes&reverse=true&limit=100','תחנות בישראל');
+  else load(`/json/stations/bytagexact/${encodeURIComponent(p.slice(4))}?hidebroken=true&order=votes&reverse=true&limit=80`,b.textContent)};
+$('#manualBtn').onclick=()=>openSheet('#addSheet');
+$('#aForm').onsubmit=e=>{e.preventDefault();
+  const name=$('#aName').value.trim(), url=$('#aUrl').value.trim();
+  if(!/^https?:\/\//i.test(url)) return $('#aUrl').focus();
+  favs.push({id:'m'+Date.now(),name,url,favicon:'',hls:/\.m3u8/i.test(url),tags:'נוספה ידנית'}); saveFavs(); renderFavs(); e.target.reset(); closeSheets(); go('radio')};
+
+/* ======================= views, sheets, mini player ======================= */
+let view='radio';
+function go(v,push=true){
+  if(!['radio','add','settings'].includes(v)) v='radio';
+  if(v===view&&push) return;
+  view=v;
+  for(const id of ['radio','add','settings']) $('#v-'+id).hidden=id!==v;
+  document.querySelectorAll('.nb').forEach(b=>b.setAttribute('aria-current',b.dataset.view===v?'page':'false'));
+  if(push&&location.hash!=='#'+v) history.pushState(null,'','#'+v);
+  if(v==='add'&&!loaded) load('/json/stations/bycountrycodeexact/IL?hidebroken=true&order=votes&reverse=true&limit=100','תחנות בישראל');
+  syncMini();
+  if(isTV()) setTimeout(()=>focusFirst(),30);
+}
+addEventListener('popstate',()=>go((location.hash||'#radio').slice(1),false));
+$('#nav').onclick=e=>{const b=e.target.closest('.nb'); if(b) go(b.dataset.view)};
+function syncMini(){ $('#mini').hidden=view==='radio'||!cur }
+$('#mOpen').onclick=()=>go('radio');
+function openSheet(id){ const s=$(id); s.hidden=false; s._from=document.activeElement; const f=s.querySelector('input,button'); if(f) setTimeout(()=>f.focus(),50); if(id==='#infoSheet') renderMeter(lastP) }
+function closeSheets(){ document.querySelectorAll('.scrim').forEach(s=>{ if(!s.hidden){ s.hidden=true; if(s._from) s._from.focus() } }) }
+document.querySelectorAll('.scrim').forEach(s=>s.onclick=e=>{ if(e.target===s||e.target.closest('[data-close]')) closeSheets() });
+$('#infoBtn').onclick=()=>openSheet('#infoSheet');
+
+/* ======================= transport ======================= */
+function togglePlay(){
+  if(playing) return pause();
+  ensureCtx();
+  if(cur) return tune(cur,'manual');
+  if(favs.length) return tune(favs[0],'manual');
+  go('add');
+}
+function skip(){ ensureCtx(); cur?next('manual'):favs[0]&&tune(favs[0],'manual') }
+$('#play').onclick=togglePlay; $('#mPlay').onclick=togglePlay;
+$('#next').onclick=skip; $('#mNext').onclick=skip;
+$('#auto').onclick=()=>{ cfg.auto=!cfg.auto; saveCfg(); $('#auto').setAttribute('aria-pressed',cfg.auto); talkT=0; setCount('') };
+const sensFor=p=>Math.max(0,Math.min(100,Math.round((0.78-Math.min(.78,Math.max(.36,p)))/0.42*100)));
+$('#isMusic').onclick=()=>{
+  if(!main||!main.heur||main.heur.silent) return;
+  if(main.prob>=thr()){ cfg.sens=sensFor(main.prob+.06); saveCfg(); syncSet(); log('כויל: פחות רגיש לדיבור') }
+  talkT=0; setCount('');
+};
+$('#isTalk').onclick=()=>{
+  if(main&&main.heur&&!main.heur.silent&&main.prob<thr()){ cfg.sens=sensFor(main.prob-.06); saveCfg(); syncSet(); log('כויל: רגיש יותר לדיבור') }
+  holdUntil=0; if(cur&&favs.length) next('talk');
+};
+
+/* ======================= settings ======================= */
+function syncSet(){
+  $('#sens').value=cfg.sens; $('#sensV').textContent=cfg.sens+'%';
+  $('#talk').value=cfg.talkSec; $('#talkV').textContent=cfg.talkSec+' שניות';
+  $('#probe').value=cfg.probeSec; $('#probeV').textContent=cfg.probeSec+' שניות';
+  $('#mon').value=cfg.mon; $('#monV').textContent=cfg.mon?`${cfg.mon} תחנות · ≈${cfg.mon*60}MB לשעה`:'כבוי';
+  $('#vol').value=$('#volF').value=cfg.vol; $('#volV').textContent=Math.round(cfg.vol*100)+'%';
+  $('#prio').checked=cfg.prio; $('#ai').checked=cfg.ai; $('#wake').checked=cfg.wake; $('#auto').setAttribute('aria-pressed',cfg.auto);
+  document.querySelectorAll('#tvSeg button').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.tv===cfg.tv)));
+  drawVU(); lastP=null; renderMeter(playing&&main&&main.heur?main.prob:null); renderEng();
+}
+for(const [id,key] of [['sens','sens'],['talk','talkSec'],['probe','probeSec'],['mon','mon']])
+  $('#'+id).oninput=e=>{cfg[key]=+e.target.value; saveCfg(); syncSet()};
+const setVol=v=>{cfg.vol=+v; aP.volume=cfg.vol; if(master) master.gain.value=cfg.vol; saveCfg(); $('#vol').value=$('#volF').value=cfg.vol; $('#volV').textContent=Math.round(cfg.vol*100)+'%'};
+$('#vol').oninput=e=>setVol(e.target.value); $('#volF').oninput=e=>setVol(e.target.value);
+$('#prio').onchange=e=>{cfg.prio=e.target.checked; saveCfg()};
+$('#ai').onchange=e=>{cfg.ai=e.target.checked; saveCfg(); if(cfg.ai&&playing) loadAI(); syncSet()};
+$('#wake').onchange=e=>{cfg.wake=e.target.checked; saveCfg(); cfg.wake?wakeOn():wakeOff()};
+$('#stabs').onclick=e=>{const b=e.target.closest('button'); if(!b) return; const t=+b.dataset.t;
+  document.querySelectorAll('#stabs button').forEach(x=>x.setAttribute('aria-pressed',String(x===b)));
+  document.querySelectorAll('.sc').forEach((c,i)=>c.classList.toggle('cur',i===t))};
+$('#tvSeg').onclick=e=>{const b=e.target.closest('button'); if(!b) return; cfg.tv=b.dataset.tv; saveCfg(); applyTV(); syncSet()};
+const tvUA=/SMART-TV|SmartTV|Tizen|Web0S|webOS|NetCast|HbbTV|BRAVIA|AFT[A-Z]|GoogleTV|Android TV|CrKey|Large Screen|AppleTV|Roku/i.test(navigator.userAgent);
+const isTV=()=>document.documentElement.classList.contains('tv');
+function applyTV(){ document.documentElement.classList.toggle('tv',cfg.tv==='on'||(cfg.tv==='auto'&&tvUA)) }
+
+/* ======================= remote control & keyboard (spatial navigation) ======================= */
+const FOC='button:not([disabled]),input:not([type=hidden]),[tabindex="0"]';
+function focusables(){
+  const scope=document.querySelector('.scrim:not([hidden])')||document;
+  return [...scope.querySelectorAll(FOC)].filter(el=>{ if(el.closest('[hidden]')) return false; const r=el.getBoundingClientRect(); return r.width>0&&r.height>0&&getComputedStyle(el).visibility!=='hidden' });
+}
+function focusFirst(){
+  const s=document.querySelector('.scrim:not([hidden])');
+  const el=s?s.querySelector(FOC):(view==='radio'?$('#play'):document.querySelector(`#v-${view} ${FOC}`));
+  if(el) el.focus();
+}
+function moveFocus(dir){
+  const list=focusables(), a=document.activeElement;
+  if(!a||a===document.body||!list.includes(a)){ focusFirst(); return }
+  const A=a.getBoundingClientRect(), ax=A.left+A.width/2, ay=A.top+A.height/2; let best=null, bs=Infinity;
+  for(const el of list){ if(el===a) continue;
+    const B=el.getBoundingClientRect(), bx=B.left+B.width/2, by=B.top+B.height/2, dx=bx-ax, dy=by-ay;
+    let main_,side;
+    if(dir==='left'){ if(B.right>A.left+2&&dx>-2) continue; main_=Math.max(0,A.left-B.right); side=Math.max(0,B.top-A.bottom,A.top-B.bottom) }
+    else if(dir==='right'){ if(B.left<A.right-2&&dx<2) continue; main_=Math.max(0,B.left-A.right); side=Math.max(0,B.top-A.bottom,A.top-B.bottom) }
+    else if(dir==='up'){ if(B.bottom>A.top+2&&dy>-2) continue; main_=Math.max(0,A.top-B.bottom); side=Math.max(0,B.left-A.right,A.left-B.right) }
+    else { if(B.top<A.bottom-2&&dy<2) continue; main_=Math.max(0,B.top-A.bottom); side=Math.max(0,B.left-A.right,A.left-B.right) }
+    const score=main_+side*3+Math.abs(dir==='left'||dir==='right'?dy:dx)*.3;
+    if(score<bs){bs=score;best=el}
+  }
+  if(best){ best.focus(); if(best.scrollIntoView) best.scrollIntoView({block:'nearest',inline:'nearest'}) }
+}
+document.addEventListener('keydown',e=>{
+  const k=e.key, kc=e.keyCode, t=e.target;
+  const typing=t&&t.tagName==='INPUT'&&!['range','checkbox'].includes(t.type);
+  const range=t&&t.type==='range';
+  if(k==='MediaPlayPause'||kc===179||kc===415||kc===19){ e.preventDefault(); return togglePlay() }
+  if(k==='MediaTrackNext'||kc===176||kc===417||kc===228){ e.preventDefault(); return skip() }
+  if(k==='Escape'||k==='GoBack'||k==='BrowserBack'||kc===10009||kc===461){
+    if(document.querySelector('.scrim:not([hidden])')){ e.preventDefault(); return closeSheets() }
+    if(view!=='radio'){ e.preventDefault(); return go('radio') }
+    return;
+  }
+  if((k===' '||k==='Spacebar')&&!typing&&(!t||t===document.body)){ e.preventDefault(); return togglePlay() }
+  const dir={ArrowLeft:'left',ArrowRight:'right',ArrowUp:'up',ArrowDown:'down',Left:'left',Right:'right',Up:'up',Down:'down'}[k];
+  if(!dir) return;
+  if(typing&&(dir==='left'||dir==='right')) return;
+  if(range&&(dir==='left'||dir==='right')) return;
+  e.preventDefault(); moveFocus(dir);
+});
+
+/* ======================= lock screen, screen-on, install ======================= */
+function setMeta(){
+  if(!('mediaSession' in navigator)||!cur) return;
+  try{ navigator.mediaSession.metadata=new MediaMetadata({title:cur.name,artist:'רק מוזיקה',artwork:cur.favicon?[{src:cur.favicon,sizes:'256x256'}]:[]}) }catch{}
+}
+if('mediaSession' in navigator){ try{
+  navigator.mediaSession.setActionHandler('play',()=>cur&&tune(cur,'manual'));
+  navigator.mediaSession.setActionHandler('pause',pause);
+  navigator.mediaSession.setActionHandler('nexttrack',()=>next('manual'));
+}catch{} }
+addEventListener('pagehide',()=>store.set('stats',stats));
+let wl=null;
+async function wakeOn(){
+  if(!cfg.wake||!playing||wl||!('wakeLock' in navigator)||document.visibilityState!=='visible') return;
+  try{ wl=await navigator.wakeLock.request('screen'); wl.addEventListener('release',()=>{wl=null}) }catch{}
+}
+function wakeOff(){ if(wl){ wl.release().catch(()=>{}); wl=null } }
+document.addEventListener('visibilitychange',()=>{
+  if(document.visibilityState!=='visible') return;
+  wakeOn();
+  if(ctx&&ctx.state!=='running') ctx.resume().catch(()=>{});
+  if(playing&&main&&(main.el.paused||performance.now()-main.lastMove>5000)) tune(cur,'retry');
+});
+if('serviceWorker' in navigator&&location.protocol.startsWith('http')) navigator.serviceWorker.register('sw.js').catch(()=>{});
+const standalone=matchMedia('(display-mode: standalone)').matches||navigator.standalone===true;
+let installEvt=null;
+if(!standalone) $('#instTxt').textContent=isIOS?'להתקנה: שיתוף ← „הוספה למסך הבית”':'אפשר להתקין כאפליקציה מתפריט הדפדפן';
+addEventListener('beforeinstallprompt',e=>{ e.preventDefault(); installEvt=e; $('#instTxt').textContent='התקן כאפליקציה – תמשיך לנגן גם כשהמסך כבוי'; $('#instBtn').hidden=false });
+addEventListener('appinstalled',()=>{ $('#instTxt').textContent='האפליקציה מותקנת'; $('#instBtn').hidden=true });
+$('#instBtn').onclick=async()=>{ if(!installEvt) return; installEvt.prompt(); try{await installEvt.userChoice}catch{} installEvt=null; $('#instBtn').hidden=true };
+
+/* ======================= start ======================= */
+applyTV(); syncSet(); renderFavs(); renderNow();
+go((location.hash||'#radio').slice(1),false);
+if(!favs.length&&!location.hash) go('add',false);
+if(isTV()) setTimeout(focusFirst,300);
+window.__rm={probes,get main(){return main},get cur(){return cur},next,go};
+}
+</script>
+</body>
+</html>
