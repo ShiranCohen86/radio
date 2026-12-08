@@ -1,0 +1,692 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#14161b">
+<title>רק מוזיקה – רדיו חכם</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="רק מוזיקה">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;500;700;800&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;
+--bg:light-dark(#f3f2ef,#14161b);--card:light-dark(#fff,#1d2027);--line:light-dark(#e3e1dc,#2b2f38);
+--ink:light-dark(#17181c,#eef0f4);--mute:light-dark(#6b6e76,#9aa0ab);
+--acc:#ff4f3f;--music:#1fbf6a;--talk:#f5a10b;--bad:#e5484d}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Rubik,system-ui,sans-serif;overflow-x:clip;padding-bottom:40px}
+button,input{font:inherit;color:inherit}
+button{cursor:pointer;border:0;background:none}
+button:focus-visible,input:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+.wrap{max-width:600px;margin:0 auto;padding:0 16px}
+h1{font-size:22px;font-weight:800;margin:18px 0 12px;display:flex;align-items:center;gap:8px}
+h1 i{width:12px;height:12px;border-radius:50%;background:var(--acc);display:inline-block}
+h2{font-size:18px;margin:28px 0 10px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:16px}
+.mute{color:var(--mute);font-size:14px}
+.dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--mute);margin-inline-end:5px;vertical-align:1px}
+.dot.music{background:var(--music)}.dot.talk{background:var(--talk)}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<div class="wrap">
+<h1><i></i>רק מוזיקה</h1>
+<style>
+.inst{display:flex;gap:10px;align-items:center;margin-bottom:12px;font-size:14px}
+.inst p{margin:0;flex:1}
+.inst .btn{min-height:40px}
+.inst .x{width:40px;height:40px;flex:none;color:var(--mute);font-size:18px}
+</style>
+<div class="card inst" id="inst" hidden><p id="instTxt"></p><button class="btn" id="instBtn" hidden>התקן</button><button class="x" id="instX" aria-label="סגור">✕</button></div>
+
+<style>
+.now{display:grid;gap:14px}
+.st{display:flex;gap:14px;align-items:center}
+.logo{width:64px;height:64px;border-radius:14px;background:var(--line);flex:none;display:grid;place-items:center;font-weight:800;font-size:26px;overflow:hidden}
+.logo img{width:100%;height:100%;object-fit:cover}
+.st b{display:block;font-size:22px;line-height:1.15;overflow-wrap:anywhere}
+.chip{display:inline-flex;align-items:center;gap:6px;font-size:14px;font-weight:500;padding:3px 10px;border-radius:99px;margin-top:6px;background:var(--line)}
+.chip::before{content:"";width:8px;height:8px;border-radius:50%;background:currentColor}
+.chip.music{color:var(--music)}.chip.talk{color:var(--talk)}.chip.bad{color:var(--bad)}
+.meter{position:relative;height:14px;border-radius:99px;background:linear-gradient(to left,var(--music),var(--line) 50%,var(--talk));opacity:.9}
+.meter .thr{position:absolute;top:-4px;bottom:-4px;width:2px;background:var(--ink);opacity:.6}
+.meter .ndl{position:absolute;top:-5px;width:24px;height:24px;margin-right:-12px;border-radius:50%;background:var(--card);border:4px solid var(--ink);transition:right .3s}
+.mlab{display:flex;justify-content:space-between;font-size:13px;color:var(--mute);margin-top:4px}
+.ctl{display:flex;gap:10px;align-items:center}
+.big{width:64px;height:64px;border-radius:50%;background:var(--acc);color:#fff;display:grid;place-items:center;flex:none}
+.rnd{width:48px;height:48px;border-radius:50%;background:var(--line);display:grid;place-items:center;flex:none}
+.big svg,.rnd svg{width:26px;height:26px;fill:currentColor}
+.tog{margin-inline-start:auto;display:flex;align-items:center;gap:8px;font-weight:500;min-height:44px;padding:0 4px}
+.sw{width:46px;height:28px;border-radius:99px;background:var(--line);position:relative;transition:background .2s}
+.sw::after{content:"";position:absolute;top:3px;right:3px;width:22px;height:22px;border-radius:50%;background:#fff;transition:right .2s}
+.tog[aria-pressed=true] .sw{background:var(--music)}.tog[aria-pressed=true] .sw::after{right:21px}
+.fix{display:flex;gap:8px;flex-wrap:wrap}
+.fix button{flex:1 1 140px;min-height:44px;border-radius:12px;border:1px solid var(--line);font-size:14px}
+.count{font-size:15px;font-weight:500;min-height:1.5em}
+.eng{display:flex;flex-wrap:wrap;gap:6px 14px;font-size:13px;color:var(--mute)}
+.dbg{font-size:12px;color:var(--mute);direction:ltr;text-align:left;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.log{list-style:none;margin:0;padding:0;font-size:14px;color:var(--mute)}
+.log li{padding:3px 0;border-top:1px dashed var(--line)}
+.log time{font-variant-numeric:tabular-nums;margin-inline-end:6px;color:var(--ink)}
+</style>
+<section class="card now" aria-live="polite">
+  <div class="st">
+    <div class="logo" id="logo">♪</div>
+    <div><b id="stName">בחר תחנה כדי להתחיל</b><span class="chip" id="chip">כבוי</span></div>
+  </div>
+  <div>
+    <div class="meter"><span class="thr" id="thr"></span><span class="ndl" id="ndl" style="right:50%"></span></div>
+    <div class="mlab"><span>מוזיקה</span><span>דיבור / פרסומות</span></div>
+  </div>
+  <div class="count" id="count"></div>
+  <div class="ctl">
+    <button class="big" id="play" aria-label="נגן"><svg viewBox="0 0 24 24" id="playIco"><path d="M8 5v14l11-7z"/></svg></button>
+    <button class="rnd" id="skip" aria-label="לתחנה הבאה"><svg viewBox="0 0 24 24"><path d="M6 6h2v12H6zM20 18l-9-6 9-6z"/></svg></button>
+    <button class="tog" id="auto" aria-pressed="true"><span class="sw"></span>מעבר אוטומטי</button>
+  </div>
+  <div class="fix">
+    <button id="isMusic">זו מוזיקה – אל תעבור</button>
+    <button id="isTalk">זה דיבור – עבור עכשיו</button>
+  </div>
+  <div class="eng"><span id="aiState">מודל AI: כבוי</span><span id="monState"></span></div>
+  <ul class="log" id="log"></ul>
+  <div class="dbg" id="dbg"></div>
+</section>
+
+<style>
+.list{list-style:none;margin:0;padding:0;display:grid;gap:8px}
+.row{display:flex;align-items:center;gap:10px;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:8px 10px}
+.row.on{border-color:var(--acc);box-shadow:0 0 0 1px var(--acc) inset}
+.row .logo{width:40px;height:40px;border-radius:10px;font-size:17px}
+.row .nm{flex:1;cursor:pointer;min-height:44px;display:flex;flex-direction:column;justify-content:center;text-align:start}
+.row .nm b{font-weight:500;overflow-wrap:anywhere;line-height:1.25}
+.row .nm small{color:var(--mute);font-size:13px}
+.ib{width:40px;height:44px;border-radius:10px;display:grid;place-items:center;color:var(--mute);flex:none;font-size:20px}
+.ib:hover{background:var(--line);color:var(--ink)}
+.ib.star{color:var(--acc)}
+.empty{padding:16px;border:2px dashed var(--line);border-radius:14px;color:var(--mute);text-align:center}
+</style>
+<h2>המועדפים שלי <span class="mute" id="favN"></span></h2>
+<p class="mute" style="margin:-6px 0 10px">הסדר קובע את העדיפות. התחנות הראשונות ברשימה מנוטרות ברקע, כך שהמעבר אליהן מיידי.</p>
+<ul class="list" id="favs"></ul>
+
+<style>
+.srch{display:flex;gap:8px;margin-bottom:10px}
+.srch input,.add input{flex:1;min-height:46px;border-radius:12px;border:1px solid var(--line);background:var(--card);padding:0 12px;font-size:16px}
+.btn{min-height:46px;padding:0 16px;border-radius:12px;background:var(--ink);color:var(--bg);font-weight:500;flex:none}
+.tabs{display:flex;gap:6px;margin-bottom:10px;flex-wrap:wrap}
+.tabs button{min-height:40px;padding:0 14px;border-radius:99px;border:1px solid var(--line);font-size:14px}
+.tabs button[aria-selected=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.add{display:grid;gap:8px;margin-top:14px}
+details summary{cursor:pointer;font-weight:500;min-height:44px;display:flex;align-items:center}
+</style>
+<h2>הוספת תחנות</h2>
+<form class="srch" id="sForm"><input id="q" type="search" placeholder="חיפוש: 88FM, גלגלצ, jazz…" autocomplete="off"><button class="btn">חפש</button></form>
+<div class="tabs" role="tablist">
+  <button data-preset="il" aria-selected="true">ישראל</button>
+  <button data-preset="tag:pop">פופ</button>
+  <button data-preset="tag:rock">רוק</button>
+  <button data-preset="tag:jazz">ג׳אז</button>
+  <button data-preset="tag:80s">שנות ה-80</button>
+  <button data-preset="tag:chillout">צ׳ילאאוט</button>
+</div>
+<p class="mute" id="resInfo"></p>
+<ul class="list" id="res"></ul>
+<details class="card" style="margin-top:14px;padding:6px 16px">
+  <summary>הוספה ידנית לפי כתובת סטרים</summary>
+  <form class="add" id="aForm" style="padding-bottom:12px">
+    <input id="aName" placeholder="שם התחנה" required>
+    <input id="aUrl" placeholder="https://…/stream.mp3 או ‎.m3u8" dir="ltr" required>
+    <button class="btn">הוסף למועדפים</button>
+  </form>
+</details>
+
+<style>
+.set{display:grid;gap:18px}
+.set label{display:grid;gap:4px;font-weight:500}
+.set label span{font-weight:400;color:var(--mute);font-size:14px}
+input[type=range]{width:100%;accent-color:var(--acc);min-height:32px}
+.chk{display:flex!important;gap:10px!important;align-items:center}
+.chk input{width:22px;height:22px;accent-color:var(--acc);flex:none}
+</style>
+<h2>הגדרות</h2>
+<div class="card set">
+  <label class="chk"><input type="checkbox" id="ai"> זיהוי עם מודל AI ‏(YAMNet של Google, רץ בטלפון, חינם)</label>
+  <label>ניטור ברקע: <output id="monV"></output>
+    <input type="range" id="mon" min="0" max="4" step="1">
+    <span>כמה מועדפות להאזין להן בשקט במקביל. ככה יודעים מראש איפה מתנגן שיר, והמעבר מיידי. כל תחנה מנוטרת צורכת כ-60MB לשעה.</span></label>
+  <label>רגישות לדיבור: <output id="sensV"></output>
+    <input type="range" id="sens" min="0" max="100" step="1">
+    <span>גבוה = עובר מהר יותר גם כשיש מעט דיבור. אם הוא עוזב שירים – הורד.</span></label>
+  <label>כמה זמן לסבול דיבורים לפני מעבר: <output id="talkV"></output>
+    <input type="range" id="talk" min="5" max="90" step="5"></label>
+  <label>בתחנה לא מנוטרת – כמה זמן לבדוק לפני שממשיכים: <output id="probeV"></output>
+    <input type="range" id="probe" min="4" max="30" step="1"></label>
+  <label>עוצמה
+    <input type="range" id="vol" min="0" max="1" step="0.01"></label>
+  <label class="chk"><input type="checkbox" id="prio"> תמיד להעדיף את התחנות שבראש הרשימה</label>
+  <label class="chk"><input type="checkbox" id="wake"> להשאיר את המסך דלוק בזמן נגינה (חובה באייפון כדי שהמעברים יעבדו)</label>
+</div>
+<p class="mute" style="margin-top:16px">הזיהוי רץ כולו במכשיר ומשלב שלושה מקורות: מודל AI לסיווג קול, ניתוח האות (סטריאו, דינמיקה ותדרי קול) ולמידה של כל תחנה לפי שעה, כדי לדעת מתי בדרך כלל יש בה דיבורים. תחנות שהשרת שלהן לא מאפשר ניתוח יסומנו „ללא זיהוי”: הן מתנגנות, אבל לא עוברות אוטומטית. מאגר התחנות: radio-browser.info.</p>
+</div>
+
+<script>
+{
+const $=s=>document.querySelector(s);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const store={get(k,d){try{const v=localStorage.getItem('rm.'+k);return v?JSON.parse(v):d}catch{return d}},set(k,v){try{localStorage.setItem('rm.'+k,JSON.stringify(v))}catch{}}};
+const isIOS=/iP(hone|ad|od)/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
+let favs=store.get('favs',[]);
+const cfg=Object.assign({sens:50,talkSec:20,probeSec:8,vol:.9,auto:true,prio:false,mon:isIOS?0:2,ai:true,wake:isIOS},store.get('cfg',{}));
+const stats=store.get('stats',{}), stereoMem=store.get('stereo',{}); // per-station: learned talk/music by time, known stereo
+const saveCfg=()=>store.set('cfg',cfg), saveFavs=()=>store.set('favs',favs);
+const thr=()=>0.78-cfg.sens/100*0.42;
+const secure=location.protocol==='https:';
+const MP='https://cdn.jsdelivr.net/npm/@mediapipe/tasks-audio@1.2.3';
+const MODEL='https://storage.googleapis.com/mediapipe-models/audio_classifier/yamnet/float32/1/yamnet.tflite';
+
+/* ================= audio graph ================= */
+let ctx,master,sink,tapOK=false,tapP=null;
+const TAP=`class Tap extends AudioWorkletProcessor{constructor(){super();this.N=4096;this.n=0;this.a()}
+a(){this.L=new Float32Array(this.N);this.R=new Float32Array(this.N);this.m=true}
+process(inp){const c=inp[0];if(c&&c.length){const l=c[0],r=c[1]||c[0];if(c[1])this.m=false;const k=Math.min(l.length,this.N-this.n);
+this.L.set(l.subarray(0,k),this.n);this.R.set(r.subarray(0,k),this.n);this.n+=k;
+if(this.n>=this.N){this.port.postMessage({L:this.L,R:this.R,mono:this.m},[this.L.buffer,this.R.buffer]);this.a();this.n=0}}return true}}
+registerProcessor('tap',Tap);`;
+function ensureCtx(){
+  if(!ctx){
+    const AC=window.AudioContext||window.webkitAudioContext; ctx=new AC({latencyHint:'playback'});
+    master=ctx.createGain(); master.gain.value=cfg.vol; master.connect(ctx.destination);
+    sink=ctx.createGain(); sink.gain.value=0; sink.connect(ctx.destination);
+    tapP=ctx.audioWorklet?ctx.audioWorklet.addModule(URL.createObjectURL(new Blob([TAP],{type:'text/javascript'}))).then(()=>tapOK=true,()=>false):Promise.resolve(false);
+    unlockPool();
+  }
+  if(ctx.state!=='running') ctx.resume().catch(()=>{});
+  return tapP;
+}
+function makeTap(cb){
+  let n;
+  if(tapOK){ n=new AudioWorkletNode(ctx,'tap',{numberOfInputs:1,numberOfOutputs:1,outputChannelCount:[1],channelCount:2,channelCountMode:'max'});
+    n.port.onmessage=e=>cb(e.data.L,e.data.R,e.data.mono); }
+  else { n=ctx.createScriptProcessor(4096,2,1);
+    n.onaudioprocess=e=>{const b=e.inputBuffer; cb(b.getChannelData(0).slice(),b.numberOfChannels>1?b.getChannelData(1).slice():null,b.numberOfChannels<2)}; }
+  n.connect(sink); return n;
+}
+/* silent clip to unlock media elements on the first tap (needed on iOS) */
+let SILENT=null;
+function silentURL(){
+  if(SILENT) return SILENT; const n=800,b=new ArrayBuffer(44+n*2),v=new DataView(b),w=(o,s)=>[...s].forEach((c,i)=>v.setUint8(o+i,c.charCodeAt(0)));
+  w(0,'RIFF');v.setUint32(4,36+n*2,true);w(8,'WAVEfmt ');v.setUint32(16,16,true);v.setUint16(20,1,true);v.setUint16(22,1,true);
+  v.setUint32(24,8000,true);v.setUint32(28,16000,true);v.setUint16(32,2,true);v.setUint16(34,16,true);w(36,'data');v.setUint32(40,n*2,true);
+  return SILENT=URL.createObjectURL(new Blob([b],{type:'audio/wav'}));
+}
+const pool=[]; const aP=new Audio(); aP.preload='none';
+function newEl(){const el=new Audio(); el.crossOrigin='anonymous'; el.preload='none'; const p={el,src:null,busy:false}; pool.push(p); return p}
+function unlock(el){ el.src=silentURL(); el.play().then(()=>{ if(el.src===SILENT) el.pause() }).catch(()=>{}) }
+function unlockPool(){ while(pool.length<6) newEl(); pool.forEach(p=>!p.busy&&unlock(p.el)); unlock(aP) }
+function getEl(){ const p=pool.find(x=>!x.busy)||newEl(); p.busy=true; return p }
+function clearEl(a){ a.pause(); a.removeAttribute('src'); try{a.load()}catch{} }
+let hlsP=null;
+function loadHls(){
+  if(window.Hls) return Promise.resolve(Hls.isSupported());
+  return hlsP||=new Promise(r=>{const s=document.createElement('script');
+    s.src='https://cdn.jsdelivr.net/npm/hls.js@1.5.17/dist/hls.min.js';
+    s.onload=()=>r(!!(window.Hls&&Hls.isSupported())); s.onerror=()=>{hlsP=null;r(false)}; document.head.appendChild(s)});
+}
+const isHlsUrl=st=>st.hls||/\.m3u8(\?|$)/i.test(st.url);
+
+/* ================= signal analysis ================= */
+const FN=2048, hann=new Float32Array(FN), rev=new Uint16Array(FN), cosT=new Float32Array(FN/2), sinT=new Float32Array(FN/2), re=new Float32Array(FN), im=new Float32Array(FN);
+for(let i=0;i<FN;i++){hann[i]=.5-.5*Math.cos(2*Math.PI*i/(FN-1)); let r=0; for(let b=1,x=i;b<FN;b<<=1,x>>=1) r=(r<<1)|(x&1); rev[i]=r}
+for(let i=0;i<FN/2;i++){cosT[i]=Math.cos(2*Math.PI*i/FN); sinT[i]=Math.sin(2*Math.PI*i/FN)}
+function bands(x){
+  for(let i=0;i<FN;i++){re[rev[i]]=x[i]*hann[i]; im[rev[i]]=0}
+  for(let size=2;size<=FN;size<<=1){const half=size>>1, step=FN/size;
+    for(let i=0;i<FN;i+=size) for(let j=0;j<half;j++){const k=j*step, wr=cosT[k], wi=-sinT[k], a=i+j, b=a+half;
+      const tr=re[b]*wr-im[b]*wi, ti=re[b]*wi+im[b]*wr; re[b]=re[a]-tr; im[b]=im[a]-ti; re[a]+=tr; im[a]+=ti}}
+  const hz=ctx.sampleRate/FN; let tot=0,sp=0;
+  for(let k=1;k<FN/2;k++){const f=k*hz; if(f<80) continue; const p=re[k]*re[k]+im[k]*im[k]; tot+=p; if(f>=250&&f<=3500) sp+=p}
+  return {sp,tot};
+}
+const ramp=(x,a,b)=>Math.min(1,Math.max(0,(x-a)/(b-a)));
+const avg=a=>a.reduce((s,x)=>s+x,0)/(a.length||1);
+
+/* ================= AI model (YAMNet via MediaPipe) ================= */
+let clf=null, aiState='off';
+async function loadAI(){
+  if(clf||aiState==='loading'||!cfg.ai) return; aiState='loading'; renderEng();
+  try{
+    const mod=await import(MP+'/audio_bundle.mjs');
+    const fs=await mod.FilesetResolver.forAudioTasks(MP+'/wasm');
+    let model=MODEL;
+    try{ const r=await fetch('yamnet.tflite',{method:'HEAD'}); if(r.ok) model='yamnet.tflite' }catch{}
+    clf=await mod.AudioClassifier.createFromOptions(fs,{baseOptions:{modelAssetPath:model},maxResults:-1});
+    aiState='on';
+  }catch(e){ console.warn('AI load failed',e); aiState='fail' }
+  renderEng();
+}
+const SPEECH=['speech','narration, monologue','conversation','male speech, man speaking','female speech, woman speaking','child speech, kid speaking','speech synthesizer'];
+function runAI(pr){
+  if(!clf||pr.filled<pr.ring.length) return;
+  const n=pr.ring.length, buf=new Float32Array(n); buf.set(pr.ring.subarray(pr.ri)); buf.set(pr.ring.subarray(0,pr.ri),n-pr.ri);
+  let res; try{ res=clf.classify(buf,ctx.sampleRate) }catch(e){ console.warn(e); aiState='fail'; clf=null; renderEng(); return }
+  const cats=res?.[res.length-1]?.classifications?.[0]?.categories; if(!cats?.length) return;
+  const sc={}; for(const c of cats) sc[(c.categoryName||c.displayName||'').toLowerCase()]=c.score;
+  const g=k=>sc[k]||0;
+  const sp=Math.max(...SPEECH.map(g)), sing=Math.max(g('singing'),g('choir'),g('rapping')), mu=Math.max(g('music'),g('musical instrument'),sing);
+  let t=sp/(sp+mu+.05); if(sing>.3) t*=.6; if(sp<.08&&mu<.08) t=.5;
+  pr.yam.push(t); if(pr.yam.length>4) pr.yam.shift();
+  pr.top=cats.slice().sort((a,b)=>b.score-a.score).slice(0,3).map(c=>`${c.categoryName} ${c.score.toFixed(2)}`).join(' · ');
+}
+
+/* ================= Probe: one live stream + its analysis ================= */
+const probes=new Map(); // station id -> Probe
+class Probe{
+  constructor(st){
+    this.st=st; this.p=getEl(); this.el=this.p.el; this.hls=null; this.ok=false; this.dead=false; this.starting=true;
+    this.frames=[]; this.ring=new Float32Array(Math.round(ctx.sampleRate)); this.ri=0; this.filled=0;
+    this.yam=[]; this.prob=.5; this.heur=null; this.stereoSeen=stereoMem[st.id]||0; this.top=''; this.lastCls=0;
+    this.lastT=-1; this.lastMove=performance.now(); this.failed=false;
+    this.out=ctx.createGain(); this.out.gain.value=0; this.out.connect(master);
+  }
+  start(){
+    return new Promise(async res=>{
+      const a=this.el; let done=false;
+      const fin=v=>{ if(done)return; done=true; clearTimeout(to); a.removeEventListener('playing',ok); a.removeEventListener('error',bad);
+        this.starting=false; this.ok=v&&!this.dead; if(!this.ok) this.stop(); else a.addEventListener('error',()=>this.failed=true); res(this.ok) };
+      const ok=()=>fin(true), bad=()=>fin(false), to=setTimeout(()=>fin(false),12000);
+      a.addEventListener('playing',ok); a.addEventListener('error',bad);
+      if(!this.p.src) this.p.src=ctx.createMediaElementSource(a);
+      try{this.p.src.disconnect()}catch{}
+      this.p.src.connect(this.out); this.tap=makeTap((L,R,m)=>this.onChunk(L,R,m)); this.p.src.connect(this.tap);
+      if(isHlsUrl(this.st)&&!a.canPlayType('application/vnd.apple.mpegurl')){
+        if(!(await loadHls())||this.dead) return fin(false);
+        this.hls=new Hls(); this.hls.on(Hls.Events.ERROR,(e,d)=>{ if(d.fatal){ this.failed=true; fin(false) } });
+        this.hls.on(Hls.Events.MANIFEST_PARSED,()=>a.play().catch(()=>{}));
+        this.hls.loadSource(this.st.url); this.hls.attachMedia(a);
+      } else { a.src=this.st.url; a.play().catch(e=>{ if(e.name==='NotAllowedError') fin(false) }) }
+    });
+  }
+  stop(){
+    if(this.dead) return; this.dead=true; this.ok=false;
+    if(this.hls){this.hls.destroy();this.hls=null}
+    clearEl(this.el);
+    try{this.p.src.disconnect()}catch{} try{this.tap.disconnect(); if(this.tap.port) this.tap.port.onmessage=null; else this.tap.onaudioprocess=null}catch{}
+    try{this.out.disconnect()}catch{}
+    this.p.busy=false;
+  }
+  audible(on,fade=1.2){
+    const g=this.out.gain,t=ctx.currentTime; g.cancelScheduledValues(t); g.setValueAtTime(g.value,t); g.linearRampToValueAtTime(on?1:0,t+fade);
+  }
+  onChunk(L,R,mono){
+    if(this.dead) return;
+    const n=L.length, mid=new Float32Array(n); let s=0,z=0,eL=0,eR=0,eS=0,eM=0;
+    for(let i=0;i<n;i++){const l=L[i], r=R?R[i]:l, m=(l+r)/2; mid[i]=m; s+=m*m; if(i&&(m>=0)!==(mid[i-1]>=0)) z++; eL+=l*l; eR+=r*r; eS+=(l-r)**2; eM+=(l+r)**2}
+    const monoish=mono||!R||eM<1e-9||Math.min(eL,eR)<.01*Math.max(eL,eR);
+    const b=bands(mid);
+    this.frames.push({rms:Math.sqrt(s/n),zcr:z/n,sp:b.sp,tot:b.tot,side:monoish?0:eS/eM});
+    if(this.frames.length>60) this.frames.shift();
+    const N=this.ring.length; for(let i=0;i<n;i++){this.ring[this.ri]=mid[i]; this.ri=(this.ri+1)%N} this.filled=Math.min(N,this.filled+n);
+  }
+  heuristic(){
+    const f=this.frames, n=f.length; if(n<20) return null;
+    const mean=avg(f.map(x=>x.rms)); if(mean<.002) return {silent:true,p:1};
+    const ler=f.filter(x=>x.rms<.5*mean).length/n;
+    const dbs=f.map(x=>20*Math.log10(x.rms+1e-6)), top=Math.max(...dbs), cl=dbs.map(d=>Math.max(d,top-40));
+    const dm=avg(cl), dbStd=Math.sqrt(avg(cl.map(d=>(d-dm)**2)));
+    const act=f.filter(x=>x.rms>.3*mean), zm=avg(act.map(x=>x.zcr)), zcv=Math.sqrt(avg(act.map(x=>(x.zcr-zm)**2)))/(zm||1);
+    const spR=f.reduce((a,x)=>a+x.sp,0)/(f.reduce((a,x)=>a+x.tot,0)||1);
+    const side=avg(act.map(x=>x.side)); if(side>this.stereoSeen){ this.stereoSeen=side; if(side>.05&&!(stereoMem[this.st.id]>.05)){ stereoMem[this.st.id]=side; store.set('stereo',stereoMem) } }
+    const stereo=this.stereoSeen>.05;
+    const sDyn=(ramp(ler,.15,.42)+ramp(dbStd,4,10))/2, sZ=ramp(zcv,.4,1), sB=ramp(spR,.6,.88), sW=1-ramp(side,.015,.08);
+    const p=stereo?.35*sW+.3*sDyn+.175*sZ+.175*sB:.5*sDyn+.25*sZ+.25*sB;
+    return {p,ler,dbStd,zcv,spR,side,stereo};
+  }
+  update(){
+    const h=this.heur=this.heuristic(); if(!h) return;
+    let p=h.p; if(cfg.ai&&clf&&this.yam.length) p=.7*avg(this.yam)+.3*h.p;
+    if(h.silent) p=1;
+    this.prob+=(p-this.prob)*(this===main?.18:.35);
+  }
+  get ready(){ return this.ok&&this.frames.length>=20 }
+}
+function dropProbe(pr){ pr.stop(); if(probes.get(pr.st.id)===pr) probes.delete(pr.st.id) }
+
+/* ================= playback control ================= */
+let cur=null, main=null, plain=false, playing=false, tok=0, plainHls=null;
+const corsOk=store.get('cors',{}), deadUntil={};
+let talkT=0,musicT=0,scanning=false,holdUntil=0;
+const visited=new Set();
+function swapMain(pr){
+  const old=main; main=pr; plain=false; stopPlain(); pr.audible(true);
+  if(old&&old!==pr){ old.audible(false); setTimeout(()=>{ if(old!==main&&!wantedIds().has(old.st.id)) dropProbe(old) },1600) }
+  talkT=0; musicT=0; renderNow(); renderFavs();
+}
+function stopPlain(){ if(plainHls){plainHls.destroy();plainHls=null} clearEl(aP); plain=false }
+function playPlain(st,t){
+  return new Promise(res=>{
+    let done=false; const fin=v=>{ if(done)return; done=true; clearTimeout(to); aP.onplaying=aP.onerror=null; if(!v&&t===tok) clearEl(aP); res(v&&t===tok) };
+    const to=setTimeout(()=>fin(false),12000);
+    aP.onplaying=()=>fin(true); aP.onerror=()=>fin(false); aP.volume=cfg.vol;
+    if(isHlsUrl(st)&&!aP.canPlayType('application/vnd.apple.mpegurl')) return fin(false);
+    aP.src=st.url; aP.play().catch(e=>{ if(e.name==='NotAllowedError') fin(false) });
+  });
+}
+async function tune(st,why){
+  const t=++tok; cur=st; playing=true; wakeOn(); setChip('load','מתחבר…'); renderNow(); renderFavs(); setMeta();
+  await ensureCtx(); if(t!==tok) return; loadAI();
+  const have=probes.get(st.id);
+  if(have&&have.ok){ swapMain(have); return }
+  if(corsOk[st.url]!==false){
+    const pr=new Probe(st); probes.set(st.id,pr);
+    const ok=await pr.start(); setCors(st.url,ok);
+    if(t!==tok){ if(!wantedIds().has(st.id)) dropProbe(pr); return }
+    if(ok){ swapMain(pr); return }
+    probes.delete(st.id);
+  }
+  if(main){ const old=main; main=null; old.audible(false,.3); setTimeout(()=>{ if(!wantedIds().has(old.st.id)) dropProbe(old) },400) }
+  const ok=await playPlain(st,t); if(t!==tok) return;
+  if(ok){ plain=true; lastPT=-1; lastPMove=performance.now(); renderNow(); return }
+  delete corsOk[st.url]; // both attempts failed: a network problem, not CORS
+  deadUntil[st.id]=Date.now()+5*60e3; log(`${st.name} לא מגיבה`); setChip('bad','לא מצליח להתחבר');
+  if(cfg.auto&&favs.length>1&&why!=='retry') return next('fail');
+  playing=false; renderNow();
+}
+function pause(){ wakeOff(); tok++; for(const pr of [...probes.values()]) dropProbe(pr); main=null; stopPlain(); playing=false; setChip('','מושהה'); renderNow(); renderFavs() }
+function setCors(url,v){ corsOk[url]=v; const keep={}; for(const k in corsOk) if(corsOk[k]===true) keep[k]=true; store.set('cors',keep) }
+
+/* background monitors: the top favorites (except the current one) keep playing silently */
+function wantedIds(){
+  const s=new Set(); if(!playing||cfg.mon<=0) return s; const now=Date.now();
+  favs.filter(f=>f.id!==cur?.id&&corsOk[f.url]!==false&&!(deadUntil[f.id]>now)).slice(0,cfg.mon).forEach(f=>s.add(f.id)); return s;
+}
+async function manageMonitors(){
+  if(!ctx||!playing) return; const want=wantedIds();
+  for(const pr of [...probes.values()]) if(pr!==main&&!pr.starting&&!want.has(pr.st.id)) dropProbe(pr);
+  if([...probes.values()].some(p=>p.starting)) return; // one connection at a time
+  const f=favs.find(x=>want.has(x.id)&&!probes.has(x.id)); if(!f) return;
+  const pr=new Probe(f); probes.set(f.id,pr);
+  const ok=await pr.start(); setCors(f.url,ok);
+  if(!ok){ if(probes.get(f.id)===pr) probes.delete(f.id); if(corsOk[f.url]) deadUntil[f.id]=Date.now()+5*60e3 }
+  else if(!wantedIds().has(f.id)&&pr!==main) dropProbe(pr);
+  renderFavs();
+}
+
+/* ================= per-station learning by time of day ================= */
+const slot=()=>{const d=new Date(); return d.getHours()*12+Math.floor(d.getMinutes()/5)};
+function learn(){
+  const s=slot(), T=thr();
+  for(const pr of probes.values()){ if(!pr.ready) continue;
+    const st=stats[pr.st.id]||=({}), c=st[s]||=[0,0]; c[pr.prob<T?0:1]++; if(c[0]+c[1]>600){c[0]>>=1;c[1]>>=1} }
+}
+function hist(id){
+  const st=stats[id]; if(!st) return null; const s=slot(); let m=0,t=0;
+  for(const k of [s-1,s,s+1]){const c=st[(k+288)%288]; if(c){m+=c[0];t+=c[1]}}
+  return m+t>=40?m/(m+t):null;
+}
+
+/* ================= decision loop ================= */
+let lastPT=-1,lastPMove=0,ticks=0;
+function tick(){
+  const now=performance.now(); ticks++;
+  for(const pr of [...probes.values()]){
+    if(!pr.ok) continue; pr.update();
+    const a=pr.el; if(a.currentTime!==pr.lastT){pr.lastT=a.currentTime; pr.lastMove=now}
+    if(pr.failed||now-pr.lastMove>15000){
+      deadUntil[pr.st.id]=Date.now()+2*60e3;
+      if(pr===main){ log(`${pr.st.name}: השידור נתקע`); dropProbe(pr); main=null; favs.length>1?next('fail'):tune(pr.st,'retry') }
+      else dropProbe(pr);
+    }
+  }
+  if(clf&&cfg.ai){ let n=0;
+    for(const pr of probes.values()){ if(!pr.ok||n>=2) continue; const iv=pr===main?1000:2500; if(now-pr.lastCls>=iv){pr.lastCls=now; runAI(pr); n++} } }
+  decide();
+  if(ticks%4===0){ learn(); updFavStatus(); renderEng() }
+  if(ticks%20===0){ manageMonitors(); store.set('stats',stats) }
+}
+setInterval(tick,250);
+function decide(){
+  if(!playing||!cur) return;
+  if(plain){
+    if(aP.currentTime!==lastPT){lastPT=aP.currentTime; lastPMove=performance.now()}
+    else if(performance.now()-lastPMove>15000){ log(`${cur.name}: השידור נתקע`); return favs.length>1?next('fail'):tune(cur,'retry') }
+    setChip('','מנגן · ללא זיהוי'); renderMeter(null); $('#count').textContent=''; return;
+  }
+  if(!main||!main.ok) return;
+  const h=main.heur; if(!h){ setChip('load','מאזין…'); renderMeter(null); return }
+  const T=thr(), talk=h.silent||main.prob>=T, dt=.25;
+  if(talk){ talkT+=dt; musicT=0 } else { musicT+=dt; talkT=musicT>4?0:Math.max(0,talkT-dt*.5) }
+  if(musicT>30){ scanning=false; visited.clear() }
+  setChip(talk?'talk':'music', h.silent?'שקט':talk?'דיבור / פרסומת':'מוזיקה');
+  renderMeter(main.prob);
+  const limit=scanning?cfg.probeSec:cfg.talkSec, held=Date.now()<holdUntil;
+  $('#count').textContent=!cfg.auto?'':held?'בכל המועדפות יש עכשיו דיבורים – בודק שוב בקרוב'
+    :talk&&talkT>1?`עובר תחנה בעוד ${Math.max(0,Math.ceil(limit-talkT))} שנ׳`:'';
+  if(cfg.auto&&!held&&talkT>=limit) next('talk');
+}
+function next(reason){
+  if(!favs.length) return;
+  const now=Date.now(), i=cur?favs.findIndex(f=>f.id===cur.id):-1, L=favs.length;
+  if(reason==='manual'){
+    const order=[...favs.slice(i+1),...favs.slice(0,Math.max(i,0))].filter(f=>f.id!==cur?.id);
+    scanning=false; visited.clear(); holdUntil=0; if(order[0]){ log(`דילוג → ${order[0].name}`); tune(order[0],'manual') } return;
+  }
+  if(cur) visited.add(cur.id);
+  const T=thr();
+  const cands=favs.map((f,idx)=>({f,idx})).filter(({f})=>f.id!==cur?.id&&!(deadUntil[f.id]>now)&&(reason==='fail'||corsOk[f.url]!==false));
+  for(const c of cands){
+    const pr=probes.get(c.f.id);
+    if(pr&&pr.ready){ c.live=true; c.score=pr.prob<T?2+(1-pr.prob):-pr.prob }
+    else { const hm=hist(c.f.id); c.score=visited.has(c.f.id)?-5:(hm??.55) }
+    c.score+=cfg.prio?(L-c.idx)*.05:((c.idx-i+L)%L===1?.05:0);
+  }
+  cands.sort((a,b)=>b.score-a.score);
+  const best=cands[0];
+  if(!best||(best.score<0&&reason!=='fail')){
+    visited.clear(); talkT=0; holdUntil=now+60e3; scanning=false;
+    log('בכל המועדפות יש עכשיו דיבורים – נשאר כאן דקה'); return;
+  }
+  scanning=!best.live;
+  log(reason==='talk'?`${cur.name}: דיבורים → ${best.f.name}${best.live?' (שיר מתנגן שם)':''}`:`→ ${best.f.name}`);
+  tune(best.f,reason);
+}
+
+/* ================= UI ================= */
+const PLAY='<path d="M8 5v14l11-7z"/>', PAUSE='<path d="M6 5h4v14H6zM14 5h4v14h-4z"/>';
+function setChip(cls,txt){const c=$('#chip'); c.className='chip '+cls; c.textContent=txt}
+function logoHtml(st){
+  const l=esc((st.name||'?').trim()[0]||'?');
+  return st.favicon?`<img src="${esc(st.favicon)}" alt="" referrerpolicy="no-referrer" loading="lazy" onerror="this.replaceWith(document.createTextNode('${l}'))">`:l;
+}
+function renderNow(){
+  $('#stName').textContent=cur?cur.name:'בחר תחנה כדי להתחיל';
+  $('#logo').innerHTML=cur?logoHtml(cur):'♪';
+  $('#playIco').innerHTML=playing?PAUSE:PLAY; $('#play').setAttribute('aria-label',playing?'השהה':'נגן');
+  if(!playing){ $('#count').textContent=''; renderMeter(null) }
+}
+function renderMeter(p){
+  $('#thr').style.right=(thr()*100)+'%';
+  $('#ndl').style.opacity=p==null?.3:1;
+  if(p!=null) $('#ndl').style.right=(p*100)+'%';
+  const h=main?.heur;
+  $('#dbg').textContent=p!=null&&h&&!h.silent?`p ${main.prob.toFixed(2)}/${thr().toFixed(2)}`+(main.yam.length?` · AI ${avg(main.yam).toFixed(2)}`:'')+
+    ` · sig ${h.p.toFixed(2)} · dyn ${h.dbStd.toFixed(1)}dB · voice ${(h.spR*100|0)}% · side ${h.side.toFixed(3)}${h.stereo?'':' mono'}`+(main.top?` · ${main.top}`:''):'';
+}
+function renderEng(){
+  $('#aiState').textContent='מודל AI: '+({off:cfg.ai?'ייטען בהפעלה':'כבוי',loading:'נטען…',on:'פעיל',fail:'לא זמין – זיהוי לפי ניתוח אות בלבד'})[cfg.ai?aiState:'off'];
+  const m=[...probes.values()].filter(p=>p!==main&&p.ok).length;
+  $('#monState').textContent=playing&&cfg.mon?`מנטר ברקע: ${m} תחנות`:'';
+}
+const logs=[];
+function log(m){
+  const d=new Date(); logs.unshift(`<li><time>${String(d.getHours()).padStart(2,'0')}:${String(d.getMinutes()).padStart(2,'0')}</time>${esc(m)}</li>`);
+  logs.length=Math.min(logs.length,6); $('#log').innerHTML=logs.join('');
+}
+function favStatus(f){
+  const pr=probes.get(f.id), T=thr();
+  if(pr&&pr.ready){ const mu=pr.prob<T; return [mu?'music':'talk',(pr===main?'מתנגן · ':'ברקע · ')+(mu?'מוזיקה עכשיו':'דיבור עכשיו')] }
+  if(corsOk[f.url]===false) return ['','ללא זיהוי אוטומטי'];
+  const hm=hist(f.id); if(hm!=null) return ['',`בשעה הזו בדרך כלל ${Math.round(hm*100)}% מוזיקה`];
+  return ['',f.tags||''];
+}
+function updFavStatus(){
+  document.querySelectorAll('#favs small[data-s]').forEach(el=>{const f=favs[+el.dataset.s]; if(!f) return; const [c,t]=favStatus(f);
+    el.innerHTML=(c?`<span class="dot ${c}"></span>`:'')+esc(t)});
+}
+function renderFavs(){
+  $('#favN').textContent=favs.length?`(${favs.length})`:'';
+  $('#favs').innerHTML=favs.length?favs.map((f,i)=>`<li class="row${cur?.id===f.id?' on':''}" data-i="${i}">
+    <div class="logo">${logoHtml(f)}</div>
+    <button class="nm" data-a="play"><b>${esc(f.name)}</b><small data-s="${i}"></small></button>
+    <button class="ib" data-a="up" aria-label="הזז למעלה" ${i?'':'disabled style="opacity:.25"'}>↑</button>
+    <button class="ib" data-a="down" aria-label="הזז למטה" ${i<favs.length-1?'':'disabled style="opacity:.25"'}>↓</button>
+    <button class="ib" data-a="del" aria-label="הסר">✕</button></li>`).join('')
+    :'<li class="empty">עדיין אין מועדפים. הוסף לפחות שלוש תחנות מוזיקה מהרשימה למטה (☆).</li>';
+  updFavStatus();
+}
+$('#favs').onclick=e=>{
+  const b=e.target.closest('button'), li=e.target.closest('li[data-i]'); if(!b||!li) return;
+  const i=+li.dataset.i, f=favs[i];
+  if(b.dataset.a==='play'){ ensureCtx(); scanning=false; visited.clear(); holdUntil=0; tune(f,'manual') }
+  else if(b.dataset.a==='up'&&i){ [favs[i-1],favs[i]]=[favs[i],favs[i-1]] }
+  else if(b.dataset.a==='down'&&i<favs.length-1){ [favs[i+1],favs[i]]=[favs[i],favs[i+1]] }
+  else if(b.dataset.a==='del'){ favs.splice(i,1); renderRes() }
+  saveFavs(); renderFavs();
+};
+
+/* station directory (radio-browser.info) */
+const API=['https://de1.api.radio-browser.info','https://de2.api.radio-browser.info','https://fi1.api.radio-browser.info','https://nl1.api.radio-browser.info'];
+async function api(path){
+  for(const h of [...API].sort(()=>Math.random()-.5)){
+    try{const r=await fetch(h+path,{signal:AbortSignal.timeout(8000)}); if(r.ok) return await r.json()}catch{}
+  }
+  throw new Error('api');
+}
+let results=[];
+async function load(path,label){
+  $('#resInfo').textContent='טוען…'; $('#res').innerHTML='';
+  try{
+    const raw=await api(path), seen=new Set(); let hidden=0;
+    results=raw.map(s=>({id:s.stationuuid,name:(s.name||'').trim(),url:s.url_resolved||s.url,favicon:s.favicon||'',hls:!!s.hls,
+      tags:(s.tags||'').split(',').slice(0,3).join(' · ')}))
+      .filter(s=>{ if(!s.url||seen.has(s.name+s.url)) return false; seen.add(s.name+s.url);
+        if(secure&&s.url.startsWith('http:')){hidden++;return false} return true });
+    $('#resInfo').textContent=results.length?`${label} · ${results.length} תחנות${hidden?` (${hidden} הוסתרו כי אינן מאובטחות)`:''}`:'לא נמצאו תחנות';
+    renderRes();
+  }catch{ $('#resInfo').textContent='לא הצלחתי להגיע למאגר התחנות. בדוק חיבור ונסה שוב.' }
+}
+function renderRes(){
+  $('#res').innerHTML=results.map((s,i)=>{const f=favs.some(x=>x.id===s.id);
+    return `<li class="row" data-i="${i}"><div class="logo">${logoHtml(s)}</div>
+    <button class="nm" data-a="try"><b>${esc(s.name)}</b><small>${esc(s.tags)}</small></button>
+    <button class="ib${f?' star':''}" data-a="fav" aria-label="${f?'הסר ממועדפים':'הוסף למועדפים'}">${f?'★':'☆'}</button></li>`}).join('');
+}
+$('#res').onclick=e=>{
+  const b=e.target.closest('button'), li=e.target.closest('li[data-i]'); if(!b||!li) return;
+  const s=results[+li.dataset.i];
+  if(b.dataset.a==='try'){ ensureCtx(); tune(s,'manual') }
+  else { const k=favs.findIndex(x=>x.id===s.id); k<0?favs.push({...s}):favs.splice(k,1); saveFavs(); renderFavs(); renderRes() }
+};
+$('#sForm').onsubmit=e=>{e.preventDefault(); const q=$('#q').value.trim(); if(!q) return;
+  document.querySelectorAll('.tabs button').forEach(b=>b.setAttribute('aria-selected','false'));
+  load(`/json/stations/search?name=${encodeURIComponent(q)}&hidebroken=true&order=votes&reverse=true&limit=50`,`חיפוש „${q}”`)};
+document.querySelector('.tabs').onclick=e=>{const b=e.target.closest('button'); if(!b) return;
+  document.querySelectorAll('.tabs button').forEach(x=>x.setAttribute('aria-selected',String(x===b)));
+  const p=b.dataset.preset;
+  if(p==='il') load('/json/stations/bycountrycodeexact/IL?hidebroken=true&order=votes&reverse=true&limit=100','תחנות בישראל');
+  else load(`/json/stations/bytagexact/${encodeURIComponent(p.slice(4))}?hidebroken=true&order=votes&reverse=true&limit=60`,b.textContent)};
+$('#aForm').onsubmit=e=>{e.preventDefault();
+  const name=$('#aName').value.trim(), url=$('#aUrl').value.trim();
+  if(!/^https?:\/\//i.test(url)) return $('#aUrl').focus();
+  favs.push({id:'m'+Date.now(),name,url,favicon:'',hls:/\.m3u8/i.test(url),tags:'נוספה ידנית'}); saveFavs(); renderFavs(); e.target.reset()};
+
+/* controls */
+$('#play').onclick=()=>{
+  if(playing) return pause();
+  ensureCtx();
+  if(cur) return tune(cur,'manual');
+  if(favs.length) return tune(favs[0],'manual');
+  $('#q').focus();
+};
+$('#skip').onclick=()=>{ ensureCtx(); cur?next('manual'):favs[0]&&tune(favs[0],'manual') };
+$('#auto').onclick=()=>{ cfg.auto=!cfg.auto; saveCfg(); $('#auto').setAttribute('aria-pressed',cfg.auto); talkT=0; $('#count').textContent='' };
+const sensFor=p=>Math.max(0,Math.min(100,Math.round((0.78-Math.min(.78,Math.max(.36,p)))/0.42*100)));
+$('#isMusic').onclick=()=>{
+  if(!main||!main.heur||main.heur.silent) return;
+  if(main.prob>=thr()){ cfg.sens=sensFor(main.prob+.06); saveCfg(); syncSet(); log('כויל: פחות רגיש לדיבור') }
+  talkT=0;
+};
+$('#isTalk').onclick=()=>{
+  if(main&&main.heur&&!main.heur.silent&&main.prob<thr()){ cfg.sens=sensFor(main.prob-.06); saveCfg(); syncSet(); log('כויל: רגיש יותר לדיבור') }
+  holdUntil=0; if(cur&&favs.length) next('talk');
+};
+function syncSet(){
+  $('#sens').value=cfg.sens; $('#sensV').textContent=cfg.sens+'%';
+  $('#talk').value=cfg.talkSec; $('#talkV').textContent=cfg.talkSec+' שניות';
+  $('#probe').value=cfg.probeSec; $('#probeV').textContent=cfg.probeSec+' שניות';
+  $('#mon').value=cfg.mon; $('#monV').textContent=cfg.mon?`${cfg.mon} תחנות (≈${cfg.mon*60}MB לשעה)`:'כבוי';
+  $('#vol').value=cfg.vol; $('#prio').checked=cfg.prio; $('#wake').checked=cfg.wake; $('#ai').checked=cfg.ai; $('#auto').setAttribute('aria-pressed',cfg.auto);
+  renderMeter(playing&&main?.heur?main.prob:null); renderEng();
+}
+for(const [id,key] of [['sens','sens'],['talk','talkSec'],['probe','probeSec'],['mon','mon']])
+  $('#'+id).oninput=e=>{cfg[key]=+e.target.value; saveCfg(); syncSet()};
+$('#vol').oninput=e=>{cfg.vol=+e.target.value; aP.volume=cfg.vol; if(master) master.gain.value=cfg.vol; saveCfg()};
+$('#prio').onchange=e=>{cfg.prio=e.target.checked; saveCfg()};
+$('#ai').onchange=e=>{cfg.ai=e.target.checked; saveCfg(); if(cfg.ai&&playing) loadAI(); syncSet()};
+
+/* lock screen / headset controls */
+function setMeta(){
+  if(!('mediaSession' in navigator)||!cur) return;
+  try{ navigator.mediaSession.metadata=new MediaMetadata({title:cur.name,artist:'רק מוזיקה',artwork:cur.favicon?[{src:cur.favicon,sizes:'256x256'}]:[]}) }catch{}
+}
+if('mediaSession' in navigator){ try{
+  navigator.mediaSession.setActionHandler('play',()=>cur&&tune(cur,'manual'));
+  navigator.mediaSession.setActionHandler('pause',pause);
+  navigator.mediaSession.setActionHandler('nexttrack',()=>next('manual'));
+}catch{} }
+addEventListener('pagehide',()=>store.set('stats',stats));
+
+/* keep the screen on while playing (Wake Lock) */
+let wl=null;
+async function wakeOn(){
+  if(!cfg.wake||!playing||wl||!('wakeLock' in navigator)||document.visibilityState!=='visible') return;
+  try{ wl=await navigator.wakeLock.request('screen'); wl.addEventListener('release',()=>{wl=null}) }catch{}
+}
+function wakeOff(){ if(wl){ wl.release().catch(()=>{}); wl=null } }
+$('#wake').onchange=e=>{cfg.wake=e.target.checked; saveCfg(); cfg.wake?wakeOn():wakeOff()};
+/* back in the foreground: the OS may have suspended the audio engine (iOS) */
+document.addEventListener('visibilitychange',()=>{
+  if(document.visibilityState!=='visible') return;
+  wakeOn();
+  if(ctx&&ctx.state!=='running') ctx.resume().catch(()=>{});
+  if(playing&&main&&(main.el.paused||performance.now()-main.lastMove>5000)) tune(cur,'retry');
+});
+
+/* installable app (PWA) */
+if('serviceWorker' in navigator&&location.protocol.startsWith('http')) navigator.serviceWorker.register('sw.js').catch(()=>{});
+const standalone=matchMedia('(display-mode: standalone)').matches||navigator.standalone===true;
+let installEvt=null;
+function showInst(txt,btn){
+  if(standalone||store.get('instX',false)) return;
+  $('#instTxt').textContent=txt; $('#instBtn').hidden=!btn; $('#inst').hidden=false;
+}
+addEventListener('beforeinstallprompt',e=>{ e.preventDefault(); installEvt=e; showInst('התקן את רק מוזיקה כאפליקציה: היא תמשיך לנגן ולעבור תחנות גם כשהמסך כבוי.',true) });
+addEventListener('appinstalled',()=>{ $('#inst').hidden=true });
+$('#instBtn').onclick=async()=>{ if(!installEvt) return; installEvt.prompt(); await installEvt.userChoice.catch(()=>{}); installEvt=null; $('#inst').hidden=true };
+$('#instX').onclick=()=>{ $('#inst').hidden=true; store.set('instX',true) };
+if(isIOS&&!standalone) showInst('באייפון: לחץ על כפתור השיתוף ואז על „הוספה למסך הבית”. כדי שהמעברים יעבדו, השאר את האפליקציה פתוחה.',false);
+
+syncSet(); renderFavs(); renderNow();
+load('/json/stations/bycountrycodeexact/IL?hidebroken=true&order=votes&reverse=true&limit=100','תחנות בישראל');
+window.__rm={probes,get main(){return main},get cur(){return cur},next};
+}
+</script>
+</body>
+</html>
