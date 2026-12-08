@@ -864,6 +864,29 @@ if(m==='on'||(m==='auto'&&tv))document.documentElement.classList.add('tv')}catch
     visited.clear();
     holdUntil = 0;
     tune(f, "manual");
+  }, anyOk2 = function(ps) {
+    return new Promise((res, rej) => {
+      let n = ps.length;
+      ps.forEach((p) => p.then(res, () => {
+        if (--n === 0) rej(new Error("all failed"));
+      }));
+    });
+  }, apiHosts2 = function() {
+    const c = store.get("apiHosts", null);
+    return shuffle(c && c.hs && c.hs.length ? c.hs : API_FALLBACK);
+  }, cacheGet2 = function(path) {
+    const c = store.get("dir", {});
+    return c[path] || null;
+  }, cachePut2 = function(path, v) {
+    const c = store.get("dir", {});
+    c[path] = { t: Date.now(), list: v.list, hidden: v.hidden };
+    const keys = Object.keys(c).sort((a, b) => c[b].t - c[a].t);
+    keys.slice(8).forEach((k) => delete c[k]);
+    store.set("dir", c);
+  }, showRes2 = function(v, label, note) {
+    results = v.list;
+    $("#resInfo").textContent = results.length ? `${label} \xB7 ${results.length} \u05EA\u05D7\u05E0\u05D5\u05EA${v.hidden ? ` \xB7 ${v.hidden} \u05D4\u05D5\u05E1\u05EA\u05E8\u05D5 \u05DB\u05D9 \u05D0\u05D9\u05E0\u05DF \u05DE\u05D0\u05D5\u05D1\u05D8\u05D7\u05D5\u05EA` : ""}${note || ""}` : "\u05DC\u05D0 \u05E0\u05DE\u05E6\u05D0\u05D5 \u05EA\u05D7\u05E0\u05D5\u05EA";
+    renderRes2();
   }, renderRes2 = function() {
     $("#res").innerHTML = results.map((s, i) => {
       const f = favs.some((x) => x.id === s.id);
@@ -992,7 +1015,7 @@ if(m==='on'||(m==='auto'&&tv))document.documentElement.classList.add('tv')}catch
       wl = null;
     }
   };
-  var ensureCtx = ensureCtx2, makeTap = makeTap2, silentURL = silentURL2, newEl = newEl2, unlock = unlock2, unlockPool = unlockPool2, getEl = getEl2, clearEl = clearEl2, loadHls = loadHls2, bands = bands2, runAI = runAI2, dropProbe = dropProbe2, swapMain = swapMain2, stopPlain = stopPlain2, playPlain = playPlain2, pause = pause2, setCors = setCors2, wantedIds = wantedIds2, learn = learn2, hist = hist2, tick = tick2, decide = decide2, next = next2, logoHtml = logoHtml2, setStatus = setStatus2, setCount = setCount2, renderNow = renderNow2, renderDial = renderDial2, placeNeedle = placeNeedle2, drawVU = drawVU2, renderMeter = renderMeter2, renderEng = renderEng2, log = log2, favStatus = favStatus2, updFavStatus = updFavStatus2, renderFavs = renderFavs2, pick = pick2, renderRes = renderRes2, go = go2, syncMini = syncMini2, openSheet = openSheet2, closeSheets = closeSheets2, togglePlay = togglePlay2, skip = skip2, syncSet = syncSet2, applyTV = applyTV2, focusables = focusables2, focusFirst = focusFirst2, moveFocus = moveFocus2, setMeta = setMeta2, wakeOff = wakeOff2;
+  var ensureCtx = ensureCtx2, makeTap = makeTap2, silentURL = silentURL2, newEl = newEl2, unlock = unlock2, unlockPool = unlockPool2, getEl = getEl2, clearEl = clearEl2, loadHls = loadHls2, bands = bands2, runAI = runAI2, dropProbe = dropProbe2, swapMain = swapMain2, stopPlain = stopPlain2, playPlain = playPlain2, pause = pause2, setCors = setCors2, wantedIds = wantedIds2, learn = learn2, hist = hist2, tick = tick2, decide = decide2, next = next2, logoHtml = logoHtml2, setStatus = setStatus2, setCount = setCount2, renderNow = renderNow2, renderDial = renderDial2, placeNeedle = placeNeedle2, drawVU = drawVU2, renderMeter = renderMeter2, renderEng = renderEng2, log = log2, favStatus = favStatus2, updFavStatus = updFavStatus2, renderFavs = renderFavs2, pick = pick2, anyOk = anyOk2, apiHosts = apiHosts2, cacheGet = cacheGet2, cachePut = cachePut2, showRes = showRes2, renderRes = renderRes2, go = go2, syncMini = syncMini2, openSheet = openSheet2, closeSheets = closeSheets2, togglePlay = togglePlay2, skip = skip2, syncSet = syncSet2, applyTV = applyTV2, focusables = focusables2, focusFirst = focusFirst2, moveFocus = moveFocus2, setMeta = setMeta2, wakeOff = wakeOff2;
   const $ = (s) => document.querySelector(s);
   const esc = (s) => String(s != null ? s : "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
   const store = { get(k, d) {
@@ -1364,45 +1387,82 @@ registerProcessor('tap',Tap);`;
     $("#edit").textContent = editing ? "\u05E1\u05D9\u05D5\u05DD" : "\u05E2\u05E8\u05D5\u05DA";
     renderFavs2();
   };
-  const API = ["https://de1.api.radio-browser.info", "https://de2.api.radio-browser.info", "https://fi1.api.radio-browser.info", "https://nl1.api.radio-browser.info"];
+  const API_FALLBACK = ["https://de1.api.radio-browser.info", "https://de2.api.radio-browser.info", "https://fi1.api.radio-browser.info", "https://at1.api.radio-browser.info", "https://nl1.api.radio-browser.info"];
+  const shuffle = (a) => a.map((x) => [Math.random(), x]).sort((p, q) => p[0] - q[0]).map((x) => x[1]);
+  async function getJson(u, ms) {
+    const r = await fetch(u, { signal: timeout(ms) });
+    if (!r.ok) throw new Error(r.status);
+    return r.json();
+  }
+  async function discover(force) {
+    const c = store.get("apiHosts", null);
+    if (!force && c && Date.now() - c.t < 24 * 36e5) return;
+    try {
+      const j = await getJson("https://all.api.radio-browser.info/json/servers", 6e3);
+      const hs = [...new Set(j.map((x) => x && x.name).filter((n) => /^[a-z0-9.-]+\.radio-browser\.info$/i.test(n || "")))].map((n) => "https://" + n);
+      if (hs.length) store.set("apiHosts", { t: Date.now(), hs });
+    } catch {
+    }
+  }
   async function api(path) {
-    for (const h of [...API].sort(() => Math.random() - 0.5)) {
+    const hosts = ["https://all.api.radio-browser.info", ...apiHosts2()];
+    for (let i = 0; i < hosts.length; i += 2) {
       try {
-        const r = await fetch(h + path, { signal: timeout(8e3) });
-        if (r.ok) return await r.json();
+        const j = await anyOk2(hosts.slice(i, i + 2).map((h) => getJson(h + path, 7e3).then((x) => {
+          if (!Array.isArray(x)) throw new Error("bad");
+          return x;
+        })));
+        return j;
       } catch {
       }
+      if (i === 0) discover(true);
     }
     throw new Error("api");
   }
-  let results = [], loaded = false;
+  const slim = (raw) => {
+    const seen = /* @__PURE__ */ new Set();
+    let hidden = 0;
+    const list = raw.map((s) => ({
+      id: s.stationuuid,
+      name: (s.name || "").trim(),
+      url: s.url_resolved || s.url,
+      favicon: s.favicon || "",
+      hls: !!s.hls,
+      tags: (s.tags || "").split(",").slice(0, 3).join(" \xB7 ")
+    })).filter((s) => {
+      if (!s.url || !s.name || seen.has(s.name + s.url)) return false;
+      seen.add(s.name + s.url);
+      if (secure && s.url.startsWith("http:")) {
+        hidden++;
+        return false;
+      }
+      return true;
+    });
+    return { list, hidden };
+  };
+  let results = [], loaded = false, loadTok = 0, lastLoad = null;
   async function load(path, label) {
+    const t = ++loadTok;
     loaded = true;
-    $("#resInfo").textContent = "\u05D8\u05D5\u05E2\u05DF\u2026";
-    $("#res").innerHTML = "";
+    lastLoad = [path, label];
+    const cached = cacheGet2(path);
+    if (cached) {
+      showRes2(cached, label);
+    } else {
+      $("#resInfo").textContent = "\u05D8\u05D5\u05E2\u05DF\u2026";
+      $("#res").innerHTML = "";
+    }
+    if (cached && Date.now() - cached.t < 6 * 36e5) return;
     try {
-      const raw = await api(path), seen = /* @__PURE__ */ new Set();
-      let hidden = 0;
-      results = raw.map((s) => ({
-        id: s.stationuuid,
-        name: (s.name || "").trim(),
-        url: s.url_resolved || s.url,
-        favicon: s.favicon || "",
-        hls: !!s.hls,
-        tags: (s.tags || "").split(",").slice(0, 3).join(" \xB7 ")
-      })).filter((s) => {
-        if (!s.url || seen.has(s.name + s.url)) return false;
-        seen.add(s.name + s.url);
-        if (secure && s.url.startsWith("http:")) {
-          hidden++;
-          return false;
-        }
-        return true;
-      });
-      $("#resInfo").textContent = results.length ? `${label} \xB7 ${results.length} \u05EA\u05D7\u05E0\u05D5\u05EA${hidden ? ` \xB7 ${hidden} \u05D4\u05D5\u05E1\u05EA\u05E8\u05D5 \u05DB\u05D9 \u05D0\u05D9\u05E0\u05DF \u05DE\u05D0\u05D5\u05D1\u05D8\u05D7\u05D5\u05EA` : ""}` : "\u05DC\u05D0 \u05E0\u05DE\u05E6\u05D0\u05D5 \u05EA\u05D7\u05E0\u05D5\u05EA";
-      renderRes2();
+      const v = slim(await api(path));
+      if (t !== loadTok) return;
+      cachePut2(path, v);
+      showRes2(v, label);
     } catch {
-      $("#resInfo").textContent = "\u05DC\u05D0 \u05D4\u05E6\u05DC\u05D7\u05EA\u05D9 \u05DC\u05D4\u05D2\u05D9\u05E2 \u05DC\u05DE\u05D0\u05D2\u05E8 \u05D4\u05EA\u05D7\u05E0\u05D5\u05EA. \u05D1\u05D3\u05D5\u05E7 \u05D7\u05D9\u05D1\u05D5\u05E8 \u05D5\u05E0\u05E1\u05D4 \u05E9\u05D5\u05D1.";
+      if (t !== loadTok) return;
+      if (cached) return showRes2(cached, label, " \xB7 \u05DE\u05D4\u05D6\u05D9\u05DB\u05E8\u05D5\u05DF, \u05D4\u05DE\u05D0\u05D2\u05E8 \u05DC\u05D0 \u05D6\u05DE\u05D9\u05DF \u05DB\u05E8\u05D2\u05E2");
+      $("#resInfo").innerHTML = '\u05D4\u05DE\u05D0\u05D2\u05E8 \u05DC\u05D0 \u05E2\u05E0\u05D4. <button class="btn2" id="retry" style="min-height:2rem;margin-inline-start:.4rem">\u05E0\u05E1\u05D4 \u05E9\u05D5\u05D1</button>';
+      $("#retry").onclick = () => load(path, label);
     }
   }
   $("#res").onclick = (e) => {
@@ -1633,6 +1693,7 @@ registerProcessor('tap',Tap);`;
   syncSet2();
   renderFavs2();
   renderNow2();
+  discover(false);
   go2((location.hash || "#radio").slice(1), false);
   if (!favs.length && !location.hash) go2("add", false);
   if (isTV()) setTimeout(focusFirst2, 300);
