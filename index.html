@@ -255,7 +255,7 @@ main{min-height:0;position:relative;grid-row:1}
   <div class="vh"><h2>הוספת תחנות</h2><button class="btn2" id="manualBtn">הוספה לפי כתובת</button></div>
   <form class="srch" id="sForm"><label class="sr" for="q">חיפוש תחנה</label><input class="field" id="q" type="search" placeholder="חיפוש: 88FM, גלגלצ, jazz…" autocomplete="off" enterkeyhint="search"><button class="btn">חפש</button></form>
   <div class="chips" id="chips" role="tablist">
-    <button data-preset="il" aria-selected="true">ישראל</button><button data-preset="tag:pop">פופ</button><button data-preset="tag:rock">רוק</button>
+    <button data-preset="local" aria-selected="true">המדינה שלי</button><button data-preset="tag:pop">פופ</button><button data-preset="tag:rock">רוק</button>
     <button data-preset="tag:jazz">ג׳אז</button><button data-preset="tag:80s">שנות ה-80</button><button data-preset="tag:90s">שנות ה-90</button>
     <button data-preset="tag:chillout">צ׳ילאאוט</button><button data-preset="tag:classical">קלאסי</button><button data-preset="tag:dance">דאנס</button>
   </div>
@@ -874,24 +874,50 @@ if(m==='on'||(m==='auto'&&tv))document.documentElement.classList.add('tv')}catch
   }, apiHosts2 = function() {
     const c = store.get("apiHosts", null);
     return shuffle(c && c.hs && c.hs.length ? c.hs : API_FALLBACK);
-  }, cacheGet2 = function(path) {
+  }, cacheGet2 = function(key) {
     const c = store.get("dir", {});
-    return c[path] || null;
-  }, cachePut2 = function(path, v) {
+    return c[key] || null;
+  }, cachePut2 = function(key, v) {
     const c = store.get("dir", {});
-    c[path] = { t: Date.now(), list: v.list, hidden: v.hidden };
+    c[key] = { t: Date.now(), list: v.list, hidden: v.hidden };
     const keys = Object.keys(c).sort((a, b) => c[b].t - c[a].t);
-    keys.slice(8).forEach((k) => delete c[k]);
+    keys.slice(10).forEach((k) => delete c[k]);
     store.set("dir", c);
+  }, guessCC2 = function() {
+    let tz = "";
+    try {
+      tz = Intl.DateTimeFormat().resolvedOptions().timeZone || "";
+    } catch {
+    }
+    if (TZ_CC[tz]) return TZ_CC[tz];
+    const m = (navigator.language || "").match(/-([A-Za-z]{2})$/);
+    return m ? m[1].toUpperCase() : "IL";
+  }, ccName2 = function(cc) {
+    try {
+      return new Intl.DisplayNames(["he"], { type: "region" }).of(cc);
+    } catch {
+      return cc;
+    }
+  }, setLocalChip2 = function() {
+    const b = document.querySelector('#chips [data-preset="local"]');
+    if (b) b.textContent = ccName2(CC);
   }, showRes2 = function(v, label, note) {
     results = v.list;
     $("#resInfo").textContent = results.length ? `${label} \xB7 ${results.length} \u05EA\u05D7\u05E0\u05D5\u05EA${v.hidden ? ` \xB7 ${v.hidden} \u05D4\u05D5\u05E1\u05EA\u05E8\u05D5 \u05DB\u05D9 \u05D0\u05D9\u05E0\u05DF \u05DE\u05D0\u05D5\u05D1\u05D8\u05D7\u05D5\u05EA` : ""}${note || ""}` : "\u05DC\u05D0 \u05E0\u05DE\u05E6\u05D0\u05D5 \u05EA\u05D7\u05E0\u05D5\u05EA";
     renderRes2();
+  }, runChip2 = function(p, label) {
+    activeChip = p;
+    if (p === "local") return load([`/json/stations/search?countrycode=${CC}&${Q}&limit=120`], `\u05EA\u05D7\u05E0\u05D5\u05EA \u05D1${ccName2(CC)}`, "local:" + CC);
+    const tag = encodeURIComponent(p.slice(4));
+    load([`/json/stations/search?tag=${tag}&tagExact=true&countrycode=${CC}&${Q}&limit=40`, `/json/stations/bytagexact/${tag}?${Q}&limit=80`], label, "tag:" + tag + ":" + CC);
+  }, search2 = function(q) {
+    const n = encodeURIComponent(q);
+    load([`/json/stations/search?name=${n}&countrycode=${CC}&${Q}&limit=30`, `/json/stations/search?name=${n}&${Q}&limit=50`], `\u05D7\u05D9\u05E4\u05D5\u05E9 \u201E${q}\u201D`);
   }, renderRes2 = function() {
     $("#res").innerHTML = results.map((s, i) => {
       const f = favs.some((x) => x.id === s.id);
       return `<li class="rrow${(cur == null ? void 0 : cur.id) === s.id && playing ? " playing" : ""}"><span class="art">${logoHtml2(s)}</span>
-    <div class="nm"><b>${esc(s.name)}</b><small>${esc(s.tags)}</small></div>
+    <div class="nm"><b>${esc(s.name)}</b><small>${s.cc && s.cc !== CC ? esc(ccName2(s.cc)) + (s.tags ? " \xB7 " : "") : ""}${esc(s.tags)}</small></div>
     <button class="ib" data-i="${i}" data-a="try" aria-label="\u05D4\u05D0\u05D6\u05DF \u05DC${esc(s.name)}"><svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg></button>
     <button class="ib${f ? " star" : ""}" data-i="${i}" data-a="fav" aria-label="${f ? "\u05D4\u05E1\u05E8 \u05DE\u05DE\u05D5\u05E2\u05D3\u05E4\u05D9\u05DD" : "\u05D4\u05D5\u05E1\u05E3 \u05DC\u05DE\u05D5\u05E2\u05D3\u05E4\u05D9\u05DD"}">${f ? "\u2605" : "\u2606"}</button></li>`;
     }).join("");
@@ -902,7 +928,7 @@ if(m==='on'||(m==='auto'&&tv))document.documentElement.classList.add('tv')}catch
     for (const id of ["radio", "add", "settings"]) $("#v-" + id).hidden = id !== v;
     document.querySelectorAll(".nb").forEach((b) => b.setAttribute("aria-current", b.dataset.view === v ? "page" : "false"));
     if (push && location.hash !== "#" + v) history.pushState(null, "", "#" + v);
-    if (v === "add" && !loaded) load("/json/stations/bycountrycodeexact/IL?hidebroken=true&order=votes&reverse=true&limit=100", "\u05EA\u05D7\u05E0\u05D5\u05EA \u05D1\u05D9\u05E9\u05E8\u05D0\u05DC");
+    if (v === "add" && !loaded) runChip2("local");
     syncMini2();
     if (isTV()) setTimeout(() => focusFirst2(), 30);
   }, syncMini2 = function() {
@@ -1015,7 +1041,7 @@ if(m==='on'||(m==='auto'&&tv))document.documentElement.classList.add('tv')}catch
       wl = null;
     }
   };
-  var ensureCtx = ensureCtx2, makeTap = makeTap2, silentURL = silentURL2, newEl = newEl2, unlock = unlock2, unlockPool = unlockPool2, getEl = getEl2, clearEl = clearEl2, loadHls = loadHls2, bands = bands2, runAI = runAI2, dropProbe = dropProbe2, swapMain = swapMain2, stopPlain = stopPlain2, playPlain = playPlain2, pause = pause2, setCors = setCors2, wantedIds = wantedIds2, learn = learn2, hist = hist2, tick = tick2, decide = decide2, next = next2, logoHtml = logoHtml2, setStatus = setStatus2, setCount = setCount2, renderNow = renderNow2, renderDial = renderDial2, placeNeedle = placeNeedle2, drawVU = drawVU2, renderMeter = renderMeter2, renderEng = renderEng2, log = log2, favStatus = favStatus2, updFavStatus = updFavStatus2, renderFavs = renderFavs2, pick = pick2, anyOk = anyOk2, apiHosts = apiHosts2, cacheGet = cacheGet2, cachePut = cachePut2, showRes = showRes2, renderRes = renderRes2, go = go2, syncMini = syncMini2, openSheet = openSheet2, closeSheets = closeSheets2, togglePlay = togglePlay2, skip = skip2, syncSet = syncSet2, applyTV = applyTV2, focusables = focusables2, focusFirst = focusFirst2, moveFocus = moveFocus2, setMeta = setMeta2, wakeOff = wakeOff2;
+  var ensureCtx = ensureCtx2, makeTap = makeTap2, silentURL = silentURL2, newEl = newEl2, unlock = unlock2, unlockPool = unlockPool2, getEl = getEl2, clearEl = clearEl2, loadHls = loadHls2, bands = bands2, runAI = runAI2, dropProbe = dropProbe2, swapMain = swapMain2, stopPlain = stopPlain2, playPlain = playPlain2, pause = pause2, setCors = setCors2, wantedIds = wantedIds2, learn = learn2, hist = hist2, tick = tick2, decide = decide2, next = next2, logoHtml = logoHtml2, setStatus = setStatus2, setCount = setCount2, renderNow = renderNow2, renderDial = renderDial2, placeNeedle = placeNeedle2, drawVU = drawVU2, renderMeter = renderMeter2, renderEng = renderEng2, log = log2, favStatus = favStatus2, updFavStatus = updFavStatus2, renderFavs = renderFavs2, pick = pick2, anyOk = anyOk2, apiHosts = apiHosts2, cacheGet = cacheGet2, cachePut = cachePut2, guessCC = guessCC2, ccName = ccName2, setLocalChip = setLocalChip2, showRes = showRes2, runChip = runChip2, search = search2, renderRes = renderRes2, go = go2, syncMini = syncMini2, openSheet = openSheet2, closeSheets = closeSheets2, togglePlay = togglePlay2, skip = skip2, syncSet = syncSet2, applyTV = applyTV2, focusables = focusables2, focusFirst = focusFirst2, moveFocus = moveFocus2, setMeta = setMeta2, wakeOff = wakeOff2;
   const $ = (s) => document.querySelector(s);
   const esc = (s) => String(s != null ? s : "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
   const store = { get(k, d) {
@@ -1428,7 +1454,8 @@ registerProcessor('tap',Tap);`;
       url: s.url_resolved || s.url,
       favicon: s.favicon || "",
       hls: !!s.hls,
-      tags: (s.tags || "").split(",").slice(0, 3).join(" \xB7 ")
+      tags: (s.tags || "").split(",").slice(0, 3).join(" \xB7 "),
+      cc: (s.countrycode || "").toUpperCase()
     })).filter((s) => {
       if (!s.url || !s.name || seen.has(s.name + s.url)) return false;
       seen.add(s.name + s.url);
@@ -1440,31 +1467,89 @@ registerProcessor('tap',Tap);`;
     });
     return { list, hidden };
   };
-  let results = [], loaded = false, loadTok = 0, lastLoad = null;
-  async function load(path, label) {
+  const TZ_CC = {
+    "Asia/Jerusalem": "IL",
+    "Asia/Tel_Aviv": "IL",
+    "Europe/London": "GB",
+    "Europe/Paris": "FR",
+    "Europe/Berlin": "DE",
+    "Europe/Madrid": "ES",
+    "Europe/Rome": "IT",
+    "Europe/Amsterdam": "NL",
+    "Europe/Athens": "GR",
+    "Europe/Kiev": "UA",
+    "Europe/Kyiv": "UA",
+    "Europe/Moscow": "RU",
+    "Europe/Istanbul": "TR",
+    "Asia/Dubai": "AE",
+    "America/New_York": "US",
+    "America/Chicago": "US",
+    "America/Denver": "US",
+    "America/Los_Angeles": "US",
+    "America/Toronto": "CA",
+    "America/Sao_Paulo": "BR",
+    "America/Mexico_City": "MX",
+    "America/Argentina/Buenos_Aires": "AR",
+    "Australia/Sydney": "AU",
+    "Asia/Tokyo": "JP",
+    "Asia/Bangkok": "TH",
+    "Asia/Kolkata": "IN",
+    "Africa/Johannesburg": "ZA"
+  };
+  let CC = (store.get("geo", null) || {}).cc || guessCC2();
+  async function detectCountry() {
+    const g = store.get("geo", null);
+    if (g && Date.now() - g.t < 12 * 36e5) return;
+    try {
+      const j = await getJson("https://get.geojs.io/v1/ip/country.json", 5e3);
+      const cc = String(j.country || "").toUpperCase();
+      if (/^[A-Z]{2}$/.test(cc)) {
+        store.set("geo", { t: Date.now(), cc });
+        if (cc !== CC) {
+          CC = cc;
+          setLocalChip2();
+          if (view === "add" && activeChip === "local") runChip2("local");
+        }
+      }
+    } catch {
+    }
+  }
+  async function fetchMerged(paths) {
+    const rs = await Promise.all(paths.map((p) => api(p).catch(() => null)));
+    if (rs.every((r) => !r)) throw new Error("api");
+    const seen = /* @__PURE__ */ new Set(), out = [];
+    rs.forEach((r) => (r || []).forEach((x) => {
+      if (x && !seen.has(x.stationuuid)) {
+        seen.add(x.stationuuid);
+        out.push(x);
+      }
+    }));
+    return out;
+  }
+  let results = [], loaded = false, loadTok = 0, activeChip = "local";
+  async function load(paths, label, cacheKey) {
     const t = ++loadTok;
     loaded = true;
-    lastLoad = [path, label];
-    const cached = cacheGet2(path);
-    if (cached) {
-      showRes2(cached, label);
-    } else {
+    const cached = cacheKey ? cacheGet2(cacheKey) : null;
+    if (cached) showRes2(cached, label);
+    else if (cacheKey) {
       $("#resInfo").textContent = "\u05D8\u05D5\u05E2\u05DF\u2026";
       $("#res").innerHTML = "";
-    }
+    } else $("#resInfo").textContent = "\u05DE\u05D7\u05E4\u05E9\u2026";
     if (cached && Date.now() - cached.t < 6 * 36e5) return;
     try {
-      const v = slim(await api(path));
+      const v = slim(await fetchMerged(paths));
       if (t !== loadTok) return;
-      cachePut2(path, v);
+      if (cacheKey) cachePut2(cacheKey, v);
       showRes2(v, label);
     } catch {
       if (t !== loadTok) return;
       if (cached) return showRes2(cached, label, " \xB7 \u05DE\u05D4\u05D6\u05D9\u05DB\u05E8\u05D5\u05DF, \u05D4\u05DE\u05D0\u05D2\u05E8 \u05DC\u05D0 \u05D6\u05DE\u05D9\u05DF \u05DB\u05E8\u05D2\u05E2");
       $("#resInfo").innerHTML = '\u05D4\u05DE\u05D0\u05D2\u05E8 \u05DC\u05D0 \u05E2\u05E0\u05D4. <button class="btn2" id="retry" style="min-height:2rem;margin-inline-start:.4rem">\u05E0\u05E1\u05D4 \u05E9\u05D5\u05D1</button>';
-      $("#retry").onclick = () => load(path, label);
+      $("#retry").onclick = () => load(paths, label, cacheKey);
     }
   }
+  const Q = "hidebroken=true&order=votes&reverse=true";
   $("#res").onclick = (e) => {
     const b = e.target.closest("button");
     if (!b) return;
@@ -1482,21 +1567,38 @@ registerProcessor('tap',Tap);`;
       if (again) again.focus();
     }
   };
+  const unselectChips = () => document.querySelectorAll("#chips button").forEach((b) => b.setAttribute("aria-selected", "false"));
   $("#sForm").onsubmit = (e) => {
     e.preventDefault();
+    clearTimeout(qTimer);
     const q = $("#q").value.trim();
-    if (!q) return;
     $("#q").blur();
-    document.querySelectorAll("#chips button").forEach((b) => b.setAttribute("aria-selected", "false"));
-    load(`/json/stations/search?name=${encodeURIComponent(q)}&hidebroken=true&order=votes&reverse=true&limit=60`, `\u05D7\u05D9\u05E4\u05D5\u05E9 \u201E${q}\u201D`);
+    if (q) {
+      unselectChips();
+      search2(q);
+    }
+  };
+  let qTimer = 0;
+  $("#q").oninput = () => {
+    clearTimeout(qTimer);
+    const q = $("#q").value.trim();
+    qTimer = setTimeout(() => {
+      if (q.length >= 2) {
+        unselectChips();
+        search2(q);
+      } else if (!q) {
+        const b = document.querySelector(`#chips [data-preset="${activeChip}"]`);
+        if (b) b.setAttribute("aria-selected", "true");
+        runChip2(activeChip, b ? b.textContent : "");
+      }
+    }, 300);
   };
   $("#chips").onclick = (e) => {
     const b = e.target.closest("button");
     if (!b) return;
+    $("#q").value = "";
     document.querySelectorAll("#chips button").forEach((x) => x.setAttribute("aria-selected", String(x === b)));
-    const p = b.dataset.preset;
-    if (p === "il") load("/json/stations/bycountrycodeexact/IL?hidebroken=true&order=votes&reverse=true&limit=100", "\u05EA\u05D7\u05E0\u05D5\u05EA \u05D1\u05D9\u05E9\u05E8\u05D0\u05DC");
-    else load(`/json/stations/bytagexact/${encodeURIComponent(p.slice(4))}?hidebroken=true&order=votes&reverse=true&limit=80`, b.textContent);
+    runChip2(b.dataset.preset, b.textContent);
   };
   $("#manualBtn").onclick = () => openSheet2("#addSheet");
   $("#aForm").onsubmit = (e) => {
@@ -1694,6 +1796,8 @@ registerProcessor('tap',Tap);`;
   renderFavs2();
   renderNow2();
   discover(false);
+  setLocalChip2();
+  detectCountry();
   go2((location.hash || "#radio").slice(1), false);
   if (!favs.length && !location.hash) go2("add", false);
   if (isTV()) setTimeout(focusFirst2, 300);

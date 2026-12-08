@@ -255,7 +255,7 @@ main{min-height:0;position:relative;grid-row:1}
   <div class="vh"><h2>הוספת תחנות</h2><button class="btn2" id="manualBtn">הוספה לפי כתובת</button></div>
   <form class="srch" id="sForm"><label class="sr" for="q">חיפוש תחנה</label><input class="field" id="q" type="search" placeholder="חיפוש: 88FM, גלגלצ, jazz…" autocomplete="off" enterkeyhint="search"><button class="btn">חפש</button></form>
   <div class="chips" id="chips" role="tablist">
-    <button data-preset="il" aria-selected="true">ישראל</button><button data-preset="tag:pop">פופ</button><button data-preset="tag:rock">רוק</button>
+    <button data-preset="local" aria-selected="true">המדינה שלי</button><button data-preset="tag:pop">פופ</button><button data-preset="tag:rock">רוק</button>
     <button data-preset="tag:jazz">ג׳אז</button><button data-preset="tag:80s">שנות ה-80</button><button data-preset="tag:90s">שנות ה-90</button>
     <button data-preset="tag:chillout">צ׳ילאאוט</button><button data-preset="tag:classical">קלאסי</button><button data-preset="tag:dance">דאנס</button>
   </div>
@@ -848,38 +848,80 @@ async function api(path){
 }
 const slim=raw=>{ const seen=new Set(); let hidden=0;
   const list=raw.map(s=>({id:s.stationuuid,name:(s.name||'').trim(),url:s.url_resolved||s.url,favicon:s.favicon||'',hls:!!s.hls,
-      tags:(s.tags||'').split(',').slice(0,3).join(' · ')}))
+      tags:(s.tags||'').split(',').slice(0,3).join(' · '),cc:(s.countrycode||'').toUpperCase()}))
     .filter(s=>{ if(!s.url||!s.name||seen.has(s.name+s.url)) return false; seen.add(s.name+s.url);
       if(secure&&s.url.startsWith('http:')){hidden++;return false} return true });
   return {list,hidden} };
-function cacheGet(path){ const c=store.get('dir',{}); return c[path]||null }
-function cachePut(path,v){ const c=store.get('dir',{}); c[path]={t:Date.now(),list:v.list,hidden:v.hidden};
-  const keys=Object.keys(c).sort((a,b)=>c[b].t-c[a].t); keys.slice(8).forEach(k=>delete c[k]); store.set('dir',c) }
-let results=[], loaded=false, loadTok=0, lastLoad=null;
+function cacheGet(key){ const c=store.get('dir',{}); return c[key]||null }
+function cachePut(key,v){ const c=store.get('dir',{}); c[key]={t:Date.now(),list:v.list,hidden:v.hidden};
+  const keys=Object.keys(c).sort((a,b)=>c[b].t-c[a].t); keys.slice(10).forEach(k=>delete c[k]); store.set('dir',c) }
+
+/* the user's country: from the network (no permission needed), else time zone / language */
+const TZ_CC={'Asia/Jerusalem':'IL','Asia/Tel_Aviv':'IL','Europe/London':'GB','Europe/Paris':'FR','Europe/Berlin':'DE','Europe/Madrid':'ES','Europe/Rome':'IT',
+  'Europe/Amsterdam':'NL','Europe/Athens':'GR','Europe/Kiev':'UA','Europe/Kyiv':'UA','Europe/Moscow':'RU','Europe/Istanbul':'TR','Asia/Dubai':'AE',
+  'America/New_York':'US','America/Chicago':'US','America/Denver':'US','America/Los_Angeles':'US','America/Toronto':'CA','America/Sao_Paulo':'BR',
+  'America/Mexico_City':'MX','America/Argentina/Buenos_Aires':'AR','Australia/Sydney':'AU','Asia/Tokyo':'JP','Asia/Bangkok':'TH','Asia/Kolkata':'IN','Africa/Johannesburg':'ZA'};
+function guessCC(){
+  let tz=''; try{ tz=Intl.DateTimeFormat().resolvedOptions().timeZone||'' }catch{}
+  if(TZ_CC[tz]) return TZ_CC[tz];
+  const m=(navigator.language||'').match(/-([A-Za-z]{2})$/); return m?m[1].toUpperCase():'IL';
+}
+let CC=(store.get('geo',null)||{}).cc||guessCC();
+function ccName(cc){ try{ return new Intl.DisplayNames(['he'],{type:'region'}).of(cc) }catch{ return cc } }
+async function detectCountry(){
+  const g=store.get('geo',null); if(g&&Date.now()-g.t<12*3600e3) return;
+  try{ const j=await getJson('https://get.geojs.io/v1/ip/country.json',5000);
+    const cc=String(j.country||'').toUpperCase();
+    if(/^[A-Z]{2}$/.test(cc)){ store.set('geo',{t:Date.now(),cc}); if(cc!==CC){ CC=cc; setLocalChip(); if(view==='add'&&activeChip==='local') runChip('local') } } }catch{}
+}
+function setLocalChip(){ const b=document.querySelector('#chips [data-preset="local"]'); if(b) b.textContent=ccName(CC) }
+
+/* several queries at once; stations from the user's country come first */
+async function fetchMerged(paths){
+  const rs=await Promise.all(paths.map(p=>api(p).catch(()=>null)));
+  if(rs.every(r=>!r)) throw new Error('api');
+  const seen=new Set(), out=[];
+  rs.forEach(r=>(r||[]).forEach(x=>{ if(x&&!seen.has(x.stationuuid)){ seen.add(x.stationuuid); out.push(x) } }));
+  return out;
+}
+let results=[], loaded=false, loadTok=0, activeChip='local';
 function showRes(v,label,note){
   results=v.list;
   $('#resInfo').textContent=results.length?`${label} · ${results.length} תחנות${v.hidden?` · ${v.hidden} הוסתרו כי אינן מאובטחות`:''}${note||''}`:'לא נמצאו תחנות';
   renderRes();
 }
-async function load(path,label){
-  const t=++loadTok; loaded=true; lastLoad=[path,label];
-  const cached=cacheGet(path);
-  if(cached){ showRes(cached,label) } else { $('#resInfo').textContent='טוען…'; $('#res').innerHTML='' }
+async function load(paths,label,cacheKey){
+  const t=++loadTok; loaded=true;
+  const cached=cacheKey?cacheGet(cacheKey):null;
+  if(cached) showRes(cached,label);
+  else if(cacheKey){ $('#resInfo').textContent='טוען…'; $('#res').innerHTML='' }
+  else $('#resInfo').textContent='מחפש…';
   if(cached&&Date.now()-cached.t<6*3600e3) return;
   try{
-    const v=slim(await api(path)); if(t!==loadTok) return;
-    cachePut(path,v); showRes(v,label);
+    const v=slim(await fetchMerged(paths)); if(t!==loadTok) return;
+    if(cacheKey) cachePut(cacheKey,v); showRes(v,label);
   }catch{
     if(t!==loadTok) return;
     if(cached) return showRes(cached,label,' · מהזיכרון, המאגר לא זמין כרגע');
     $('#resInfo').innerHTML='המאגר לא ענה. <button class="btn2" id="retry" style="min-height:2rem;margin-inline-start:.4rem">נסה שוב</button>';
-    $('#retry').onclick=()=>load(path,label);
+    $('#retry').onclick=()=>load(paths,label,cacheKey);
   }
+}
+const Q='hidebroken=true&order=votes&reverse=true';
+function runChip(p,label){
+  activeChip=p;
+  if(p==='local') return load([`/json/stations/search?countrycode=${CC}&${Q}&limit=120`],`תחנות ב${ccName(CC)}`,'local:'+CC);
+  const tag=encodeURIComponent(p.slice(4));
+  load([`/json/stations/search?tag=${tag}&tagExact=true&countrycode=${CC}&${Q}&limit=40`,`/json/stations/bytagexact/${tag}?${Q}&limit=80`],label,'tag:'+tag+':'+CC);
+}
+function search(q){
+  const n=encodeURIComponent(q);
+  load([`/json/stations/search?name=${n}&countrycode=${CC}&${Q}&limit=30`,`/json/stations/search?name=${n}&${Q}&limit=50`],`חיפוש „${q}”`);
 }
 function renderRes(){
   $('#res').innerHTML=results.map((s,i)=>{const f=favs.some(x=>x.id===s.id);
     return `<li class="rrow${cur?.id===s.id&&playing?' playing':''}"><span class="art">${logoHtml(s)}</span>
-    <div class="nm"><b>${esc(s.name)}</b><small>${esc(s.tags)}</small></div>
+    <div class="nm"><b>${esc(s.name)}</b><small>${s.cc&&s.cc!==CC?esc(ccName(s.cc))+(s.tags?' · ':''):''}${esc(s.tags)}</small></div>
     <button class="ib" data-i="${i}" data-a="try" aria-label="האזן ל${esc(s.name)}"><svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg></button>
     <button class="ib${f?' star':''}" data-i="${i}" data-a="fav" aria-label="${f?'הסר ממועדפים':'הוסף למועדפים'}">${f?'★':'☆'}</button></li>`}).join('');
 }
@@ -889,14 +931,17 @@ $('#res').onclick=e=>{
   else { const k=favs.findIndex(x=>x.id===s.id); k<0?favs.push(Object.assign({},s)):favs.splice(k,1); saveFavs(); renderFavs(); renderRes();
     const again=document.querySelector(`#res [data-a="fav"][data-i="${b.dataset.i}"]`); if(again) again.focus() }
 };
-$('#sForm').onsubmit=e=>{e.preventDefault(); const q=$('#q').value.trim(); if(!q) return; $('#q').blur();
-  document.querySelectorAll('#chips button').forEach(b=>b.setAttribute('aria-selected','false'));
-  load(`/json/stations/search?name=${encodeURIComponent(q)}&hidebroken=true&order=votes&reverse=true&limit=60`,`חיפוש „${q}”`)};
+const unselectChips=()=>document.querySelectorAll('#chips button').forEach(b=>b.setAttribute('aria-selected','false'));
+$('#sForm').onsubmit=e=>{e.preventDefault(); clearTimeout(qTimer); const q=$('#q').value.trim(); $('#q').blur(); if(q){ unselectChips(); search(q) }};
+let qTimer=0;
+$('#q').oninput=()=>{ clearTimeout(qTimer); const q=$('#q').value.trim();
+  qTimer=setTimeout(()=>{
+    if(q.length>=2){ unselectChips(); search(q) }
+    else if(!q){ const b=document.querySelector(`#chips [data-preset="${activeChip}"]`); if(b) b.setAttribute('aria-selected','true'); runChip(activeChip,b?b.textContent:'') }
+  },300) };
 $('#chips').onclick=e=>{const b=e.target.closest('button'); if(!b) return;
-  document.querySelectorAll('#chips button').forEach(x=>x.setAttribute('aria-selected',String(x===b)));
-  const p=b.dataset.preset;
-  if(p==='il') load('/json/stations/bycountrycodeexact/IL?hidebroken=true&order=votes&reverse=true&limit=100','תחנות בישראל');
-  else load(`/json/stations/bytagexact/${encodeURIComponent(p.slice(4))}?hidebroken=true&order=votes&reverse=true&limit=80`,b.textContent)};
+  $('#q').value=''; document.querySelectorAll('#chips button').forEach(x=>x.setAttribute('aria-selected',String(x===b)));
+  runChip(b.dataset.preset,b.textContent)};
 $('#manualBtn').onclick=()=>openSheet('#addSheet');
 $('#aForm').onsubmit=e=>{e.preventDefault();
   const name=$('#aName').value.trim(), url=$('#aUrl').value.trim();
@@ -912,7 +957,7 @@ function go(v,push=true){
   for(const id of ['radio','add','settings']) $('#v-'+id).hidden=id!==v;
   document.querySelectorAll('.nb').forEach(b=>b.setAttribute('aria-current',b.dataset.view===v?'page':'false'));
   if(push&&location.hash!=='#'+v) history.pushState(null,'','#'+v);
-  if(v==='add'&&!loaded) load('/json/stations/bycountrycodeexact/IL?hidebroken=true&order=votes&reverse=true&limit=100','תחנות בישראל');
+  if(v==='add'&&!loaded) runChip('local');
   syncMini();
   if(isTV()) setTimeout(()=>focusFirst(),30);
 }
@@ -1053,7 +1098,7 @@ $('#instBtn').onclick=async()=>{ if(!installEvt) return; installEvt.prompt(); tr
 
 /* ======================= start ======================= */
 applyTV(); syncSet(); renderFavs(); renderNow();
-discover(false);
+discover(false); setLocalChip(); detectCountry();
 go((location.hash||'#radio').slice(1),false);
 if(!favs.length&&!location.hash) go('add',false);
 if(isTV()) setTimeout(focusFirst,300);
