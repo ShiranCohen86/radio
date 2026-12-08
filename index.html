@@ -384,6 +384,30 @@ label.row{cursor:pointer}
   </form>
 </div></div>
 
+<!-- ============ INSTALL POPUP (shown once) ============ -->
+<style>
+.pop{position:fixed;left:.8rem;right:.8rem;bottom:calc(4.6rem + var(--safeB));z-index:9;max-width:26rem;margin:0 auto;
+  display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:.3rem .8rem;align-items:center;padding:.9rem 1rem;
+  background:var(--panel2);border-radius:1.1rem;box-shadow:0 1rem 2.6rem rgba(0,0,0,.28),0 0 0 1px var(--line);animation:up .3s ease}
+@media (min-width:900px),(orientation:landscape) and (min-width:640px){.pop{bottom:1.2rem;left:auto;right:1.2rem;margin:0}}
+.pop img{width:3rem;height:3rem;border-radius:.75rem;grid-row:1/3}
+.pop b{font:1.05rem 'Secular One',Rubik,sans-serif}
+.pop p{margin:0;font-size:.85rem;color:var(--mute);line-height:1.35;grid-column:2/4}
+.pop .x{grid-column:3;grid-row:1;width:2.2rem;height:2.2rem;color:var(--mute);font-size:1.05rem;justify-self:end}
+.pop .acts{grid-column:1/-1;display:grid;grid-template-columns:1fr 1fr;gap:.5rem;margin-top:.4rem}
+.pop .acts button{min-height:2.6rem;border-radius:.75rem;font-weight:500;font-size:.92rem}
+.pop .yes{background:var(--acc);color:#fff}
+.pop .no{border:1px solid var(--line);color:var(--mute)}
+.pop .share{display:inline-block;width:1rem;height:1rem;vertical-align:-.15rem;fill:currentColor}
+</style>
+<div class="pop" id="pop" role="dialog" aria-label="התקנת האפליקציה" hidden>
+  <img src="icons/icon-192.png" alt="">
+  <b>התקן את רק מוזיקה</b>
+  <button class="x" id="popX" aria-label="סגור">✕</button>
+  <p id="popTxt">גישה מהירה ממסך הבית, מסך מלא, והמוזיקה ממשיכה גם כשהמסך כבוי.</p>
+  <div class="acts" id="popActs"><button class="no" id="popNo">לא עכשיו</button><button class="yes" id="popYes">התקן</button></div>
+</div>
+
 <!-- ============ TV ============ -->
 <style>
 html.tv{font-size:1.04vw}
@@ -813,7 +837,7 @@ if(m==='on'||(m==='auto'&&tv))document.documentElement.classList.add('tv')}catch
     }
     s += `<text x="214" y="92">\u05DE\u05D5\u05D6\u05D9\u05E7\u05D4</text><text x="26" y="92">\u05D3\u05D9\u05D1\u05D5\u05E8</text>`;
     s += `<text x="120" y="82" style="font-family:Oswald,sans-serif;font-size:13px;opacity:.7" direction="ltr">VU</text>`;
-    s += `<g id="vuN" style="transform:rotate(0deg)"><line x1="120" y1="112" x2="120" y2="${VC.y - VC.r + 4}" stroke="var(--acc)" stroke-width="2.5" stroke-linecap="round"/></g>`;
+    s += `<g id="vuN" style="transform:rotate(60deg);opacity:.4"><line x1="120" y1="112" x2="120" y2="${VC.y - VC.r + 4}" stroke="var(--acc)" stroke-width="2.5" stroke-linecap="round"/></g>`;
     s += `<circle cx="120" cy="112" r="7" fill="var(--glassInk)"/><circle cx="120" cy="112" r="2.5" fill="var(--acc)"/>`;
     $("#vu").innerHTML = s;
   }, renderMeter2 = function(p) {
@@ -1054,8 +1078,18 @@ if(m==='on'||(m==='auto'&&tv))document.documentElement.classList.add('tv')}catch
       });
       wl = null;
     }
+  }, showPop2 = function(ios) {
+    if (standalone || isTV() || store.get("instPopup", false) || !$("#pop").hidden) return;
+    store.set("instPopup", Date.now());
+    if (ios) {
+      $("#popTxt").innerHTML = '\u05D1\u05E1\u05E4\u05D0\u05E8\u05D9: \u05DC\u05D7\u05E5 \u05E2\u05DC <svg class="share" viewBox="0 0 24 24" aria-label="\u05E9\u05D9\u05EA\u05D5\u05E3"><path d="M12 2 7.5 6.5l1.4 1.4L11 5.8V15h2V5.8l2.1 2.1 1.4-1.4zM5 10v10a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V10h-3v2h1v8H7v-8h1v-2z"/></svg> \u05E9\u05D9\u05EA\u05D5\u05E3, \u05D5\u05D0\u05D6 \u05E2\u05DC \u201E\u05D4\u05D5\u05E1\u05E4\u05D4 \u05DC\u05DE\u05E1\u05DA \u05D4\u05D1\u05D9\u05EA\u201D.';
+      $("#popActs").innerHTML = '<button class="yes" id="popNo" style="grid-column:1/-1">\u05D4\u05D1\u05E0\u05EA\u05D9</button>';
+    }
+    $("#pop").hidden = false;
+  }, hidePop2 = function() {
+    $("#pop").hidden = true;
   };
-  var ensureCtx = ensureCtx2, makeTap = makeTap2, silentURL = silentURL2, newEl = newEl2, unlock = unlock2, unlockPool = unlockPool2, getEl = getEl2, clearEl = clearEl2, loadHls = loadHls2, bands = bands2, runAI = runAI2, dropProbe = dropProbe2, swapMain = swapMain2, stopPlain = stopPlain2, playPlain = playPlain2, pause = pause2, setCors = setCors2, wantedIds = wantedIds2, learn = learn2, hist = hist2, tick = tick2, decide = decide2, next = next2, logoHtml = logoHtml2, setStatus = setStatus2, setCount = setCount2, renderNow = renderNow2, renderDial = renderDial2, placeNeedle = placeNeedle2, drawVU = drawVU2, renderMeter = renderMeter2, renderEng = renderEng2, log = log2, favStatus = favStatus2, updFavStatus = updFavStatus2, renderFavs = renderFavs2, pick = pick2, anyOk = anyOk2, apiHosts = apiHosts2, cacheGet = cacheGet2, cachePut = cachePut2, guessCC = guessCC2, ccName = ccName2, setLocalChip = setLocalChip2, showRes = showRes2, runChip = runChip2, search = search2, renderRes = renderRes2, go = go2, syncMini = syncMini2, openSheet = openSheet2, closeSheets = closeSheets2, togglePlay = togglePlay2, skip = skip2, syncSet = syncSet2, applyTV = applyTV2, focusables = focusables2, focusFirst = focusFirst2, moveFocus = moveFocus2, setMeta = setMeta2, wakeOff = wakeOff2;
+  var ensureCtx = ensureCtx2, makeTap = makeTap2, silentURL = silentURL2, newEl = newEl2, unlock = unlock2, unlockPool = unlockPool2, getEl = getEl2, clearEl = clearEl2, loadHls = loadHls2, bands = bands2, runAI = runAI2, dropProbe = dropProbe2, swapMain = swapMain2, stopPlain = stopPlain2, playPlain = playPlain2, pause = pause2, setCors = setCors2, wantedIds = wantedIds2, learn = learn2, hist = hist2, tick = tick2, decide = decide2, next = next2, logoHtml = logoHtml2, setStatus = setStatus2, setCount = setCount2, renderNow = renderNow2, renderDial = renderDial2, placeNeedle = placeNeedle2, drawVU = drawVU2, renderMeter = renderMeter2, renderEng = renderEng2, log = log2, favStatus = favStatus2, updFavStatus = updFavStatus2, renderFavs = renderFavs2, pick = pick2, anyOk = anyOk2, apiHosts = apiHosts2, cacheGet = cacheGet2, cachePut = cachePut2, guessCC = guessCC2, ccName = ccName2, setLocalChip = setLocalChip2, showRes = showRes2, runChip = runChip2, search = search2, renderRes = renderRes2, go = go2, syncMini = syncMini2, openSheet = openSheet2, closeSheets = closeSheets2, togglePlay = togglePlay2, skip = skip2, syncSet = syncSet2, applyTV = applyTV2, focusables = focusables2, focusFirst = focusFirst2, moveFocus = moveFocus2, setMeta = setMeta2, wakeOff = wakeOff2, showPop = showPop2, hidePop = hidePop2;
   const $ = (s) => document.querySelector(s);
   const esc = (s) => String(s != null ? s : "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
   const store = { get(k, d) {
@@ -1805,6 +1839,22 @@ registerProcessor('tap',Tap);`;
     installEvt = null;
     $("#instBtn").hidden = true;
   };
+  $("#pop").onclick = async (e) => {
+    const id = e.target.closest("button") && e.target.closest("button").id;
+    if (id === "popYes" && installEvt) {
+      hidePop2();
+      installEvt.prompt();
+      try {
+        await installEvt.userChoice;
+      } catch {
+      }
+      installEvt = null;
+      $("#instBtn").hidden = true;
+    } else if (id === "popNo" || id === "popX") hidePop2();
+  };
+  addEventListener("beforeinstallprompt", () => setTimeout(() => showPop2(false), 2500));
+  addEventListener("appinstalled", hidePop2);
+  if (isIOS && !standalone && /Safari/.test(navigator.userAgent) && !/CriOS|FxiOS|EdgiOS/.test(navigator.userAgent)) setTimeout(() => showPop2(true), 3e3);
   applyTV2();
   syncSet2();
   renderFavs2();
