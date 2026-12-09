@@ -587,7 +587,7 @@ function saveAds(){ store.set('ads',ads.map(a=>({id:a.id,t:a.t,st:a.st,name:a.na
 function showAdCount(){ const o=document.getElementById('adsV'); if(o) o.textContent=`${ads.length} שלי`+(SHARE_API&&cfg.share?` · ${shared.length} משותפות`:'') }
 
 /* ---- shared ad list: every user's marks, confirmed by at least two devices (server in /api, MongoDB) ---- */
-const SHARE_API=''; // set to the deployed API, e.g. 'https://rak-muzika.vercel.app/api'
+const SHARE_API='https://radionotalk.vercel.app/api';
 const DEVICE=store.get('device',null)||(()=>{ const id=typeof crypto!=='undefined'&&crypto.randomUUID?crypto.randomUUID():'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g,c=>{const r=Math.random()*16|0;return (c==='x'?r:(r&3|8)).toString(16)}); store.set('device',id); return id })();
 const hiddenShared=new Set(store.get('adsHidden',[]));
 const toShared=list=>list.filter(a=>!hiddenShared.has('s:'+a.id)).map(a=>({id:'s:'+a.id,fp:b64ToU32(a.fp),n:a.n})).filter(a=>a.fp.length>=AD_QUERY);
