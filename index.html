@@ -1300,7 +1300,7 @@ registerProcessor('tap',Tap);`;
     }
   };
   let ads = store.get("ads", []).map((a) => ({ id: a.id, t: a.t, st: a.st, name: a.name, fp: b64ToU32(a.fp) })).filter((a) => a.fp.length >= AD_QUERY);
-  const SHARE_API = "";
+  const SHARE_API = "https://radionotalk.vercel.app/api";
   const DEVICE = store.get("device", null) || (() => {
     const id = typeof crypto !== "undefined" && crypto.randomUUID ? crypto.randomUUID() : "xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx".replace(/[xy]/g, (c) => {
       const r = Math.random() * 16 | 0;
