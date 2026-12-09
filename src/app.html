@@ -254,7 +254,7 @@ main{min-height:0;position:relative;grid-row:1}
         <button class="knob" id="play" aria-label="נגן"><svg viewBox="0 0 24 24" id="playIco"><path d="M8 5v14l11-7z"/></svg></button>
         <button class="sq" id="next" aria-label="לתחנה הבאה"><span class="b"><svg viewBox="0 0 24 24"><path d="M6 6h2v12H6zM20 18l-9-6 9-6z"/></svg></span>הבאה</button>
       </div>
-      <div class="fix"><button id="isMusic">זו מוזיקה – הישאר</button><button id="isTalk">זה דיבור – עבור</button></div>
+      <div class="fix"><button id="isMusic">זו מוזיקה – הישאר</button><button id="isTalk">פרסומת / דיבור – עבור</button></div>
       <label class="volrow"><svg viewBox="0 0 24 24"><path d="M3 9v6h4l5 5V4L7 9zm13.5 3A4.5 4.5 0 0 0 14 8v8a4.5 4.5 0 0 0 2.5-4z"/></svg><span class="sr">עוצמה</span><input type="range" id="volF" min="0" max="1" step="0.01" style="width:100%"></label>
     </div>
   </div>
@@ -338,6 +338,7 @@ label.row{cursor:pointer}
       <label class="row"><span>מודל AI ‏(YAMNet, רץ במכשיר)</span><span><input type="checkbox" class="sr" id="ai"><span class="sw"></span></span></label>
       <div class="row"><label for="sens">רגישות לדיבור</label><output id="sensV"></output><input type="range" id="sens" min="0" max="100" step="1"></div>
       <div class="row"><label for="talk">זמן דיבור לפני מעבר</label><output id="talkV"></output><input type="range" id="talk" min="5" max="90" step="5"></div>
+      <div class="row"><span>פרסומות שמורות<br><small style="color:var(--mute)">נשמרות כשלוחצים „פרסומת / דיבור”, ומזוהות בכל התחנות</small></span><span><output id="adsV"></output> <button class="btn2" id="adsClr" style="min-height:2rem;margin-inline-start:.3rem">מחק</button></span></div>
       <div class="row"><label for="probe">בדיקת תחנה לא מנוטרת</label><output id="probeV"></output><input type="range" id="probe" min="4" max="30" step="1"></div>
     </div>
     <div class="sc">
@@ -529,14 +530,68 @@ const isHlsUrl=st=>st.hls||/\.m3u8(\?|$)/i.test(st.url);
 const FN=2048, hann=new Float32Array(FN), rev=new Uint16Array(FN), cosT=new Float32Array(FN/2), sinT=new Float32Array(FN/2), re=new Float32Array(FN), im=new Float32Array(FN);
 for(let i=0;i<FN;i++){hann[i]=.5-.5*Math.cos(2*Math.PI*i/(FN-1)); let r=0; for(let b=1,x=i;b<FN;b<<=1,x>>=1) r=(r<<1)|(x&1); rev[i]=r}
 for(let i=0;i<FN/2;i++){cosT[i]=Math.cos(2*Math.PI*i/FN); sinT[i]=Math.sin(2*Math.PI*i/FN)}
-function bands(x){
+function fft(x){
   for(let i=0;i<FN;i++){re[rev[i]]=x[i]*hann[i]; im[rev[i]]=0}
   for(let size=2;size<=FN;size<<=1){const half=size>>1, step=FN/size;
     for(let i=0;i<FN;i+=size) for(let j=0;j<half;j++){const k=j*step, wr=cosT[k], wi=-sinT[k], a=i+j, b=a+half;
       const tr=re[b]*wr-im[b]*wi, ti=re[b]*wi+im[b]*wr; re[b]=re[a]-tr; im[b]=im[a]-ti; re[a]+=tr; im[a]+=ti}}
+}
+function bands(x){
+  fft(x);
   const hz=ctx.sampleRate/FN; let tot=0,sp=0;
   for(let k=1;k<FN/2;k++){const f=k*hz; if(f<80) continue; const p=re[k]*re[k]+im[k]*im[k]; tot+=p; if(f>=250&&f<=3500) sp+=p}
   return {sp,tot};
+}
+/*FP-START*/
+/* audio fingerprint (Haitsma–Kalker style): band energies 300–3000 Hz every ~11 ms, smoothed over ~170 ms,
+   32 bits per step from how the energy changes across 33 bands and over time. The same recording (a repeated ad)
+   gives nearly the same bits at any volume or stream quality; unrelated audio differs in about half of them. */
+const FPB=33, FP_HOP=0.0107, FP_SMOOTH=16, FP_LO=300, FP_HI=3000;
+let fpEdges=null, fpSr=0;
+function fpBins(sr){
+  if(fpSr===sr) return fpEdges; fpSr=sr; const hz=sr/FN; fpEdges=[];
+  for(let m=0;m<=FPB;m++) fpEdges.push(Math.max(1,Math.round(FP_LO*Math.pow(FP_HI/FP_LO,m/FPB)/hz)));
+  return fpEdges;
+}
+function fpBands(x,sr){
+  fft(x); const ed=fpBins(sr), E=new Float64Array(FPB);
+  for(let m=0;m<FPB;m++){ let e=0; const hi=Math.max(ed[m+1],ed[m]+1); for(let k=ed[m];k<hi;k++) e+=re[k]*re[k]+im[k]*im[k]; E[m]=e }
+  return E;
+}
+const fpState=()=>({hist:[],sum:new Float64Array(FPB),prev:null});
+function fpPush(st,e){
+  st.hist.push(e); for(let m=0;m<FPB;m++) st.sum[m]+=e[m];
+  if(st.hist.length>FP_SMOOTH){ const o=st.hist.shift(); for(let m=0;m<FPB;m++) st.sum[m]-=o[m] }
+  if(st.hist.length<FP_SMOOTH) return -1;
+  const E=st.sum, P=st.prev; let bits=0;
+  if(P) for(let m=0;m<32;m++) if((E[m]-E[m+1])-(P[m]-P[m+1])>0) bits|=(1<<m);
+  st.prev=Float64Array.from(E); return P?bits>>>0:-1;
+}
+function pop32(x){ x=x-((x>>>1)&0x55555555); x=(x&0x33333333)+((x>>>2)&0x33333333); return Math.imul((x+(x>>>4))&0x0F0F0F0F,0x01010101)>>>24 }
+/* lowest bit error rate of query q against any position inside a stored ad (coarse pass on every 4th step first) */
+function fpMatch(q,ad){
+  const Q=q.length, L=ad.length; if(L<Q) return 1; let best=1;
+  for(let o=0;o<=L-Q;o++){
+    let e=0,n=0; for(let i=0;i<Q;i+=4){ e+=pop32(q[i]^ad[o+i]); n+=32 }
+    if(e/n<.36){ let f=0; for(let i=0;i<Q;i++) f+=pop32(q[i]^ad[o+i]); const b=f/(Q*32); if(b<best) best=b }
+  }
+  return best;
+}
+/*FP-END*/
+const AD_MATCH=.32, AD_KEEP=1120, AD_QUERY=186, AD_MAX=100;
+const u32ToB64=u=>{ const b=new Uint8Array(u.buffer,u.byteOffset,u.byteLength); let s=''; for(let i=0;i<b.length;i++) s+=String.fromCharCode(b[i]); return btoa(s) };
+const b64ToU32=s=>{ try{ const bin=atob(s), b=new Uint8Array(bin.length&~3); for(let i=0;i<b.length;i++) b[i]=bin.charCodeAt(i); return new Uint32Array(b.buffer) }catch{ return new Uint32Array(0) } };
+let ads=store.get('ads',[]).map(a=>({id:a.id,t:a.t,st:a.st,name:a.name,fp:b64ToU32(a.fp)})).filter(a=>a.fp.length>=AD_QUERY);
+function saveAds(){ store.set('ads',ads.map(a=>({id:a.id,t:a.t,st:a.st,name:a.name,fp:u32ToB64(a.fp)}))); const o=document.getElementById('adsV'); if(o) o.textContent=ads.length?ads.length+' שמורות':'אין עדיין' }
+function markAd(pr){
+  const fp=pr.recentFp(AD_KEEP); if(fp.length<370) return false;
+  ads.push({id:'a'+Date.now(),t:Date.now(),st:pr.st.id,name:pr.st.name,fp}); while(ads.length>AD_MAX) ads.shift(); saveAds();
+  pr.adHit=performance.now(); pr.adId=ads[ads.length-1].id; pr.adLogged=pr.adId; return true;
+}
+function checkAds(pr){
+  if(!ads.length||pr.fpW<AD_QUERY+4) return;
+  const q=pr.recentFp(AD_QUERY);
+  for(const a of ads) if(fpMatch(q,a.fp)<AD_MATCH){ pr.adHit=performance.now(); pr.adId=a.id; return }
 }
 const ramp=(x,a,b)=>Math.min(1,Math.max(0,(x-a)/(b-a)));
 const avg=a=>a.reduce((s,x)=>s+x,0)/(a.length||1);
@@ -577,6 +632,8 @@ class Probe{
     this.frames=[]; this.ring=new Float32Array(Math.round(ctx.sampleRate)); this.ri=0; this.filled=0;
     this.yam=[]; this.prob=.5; this.heur=null; this.stereoSeen=stereoMem[st.id]||0; this.top=''; this.lastCls=0;
     this.lastT=-1; this.lastMove=performance.now(); this.failed=false;
+    this.fpQ=new Uint32Array(AD_KEEP); this.fpW=0; this.abs=0; this.fpNext=FN; this.fpS=fpState(); this.win=new Float32Array(FN);
+    this.adHit=0; this.adId=null; this.adLogged=0; this.lastAdChk=0;
     this.out=ctx.createGain(); this.out.gain.value=0; this.out.connect(master);
   }
   start(){
@@ -617,6 +674,14 @@ class Probe{
     this.frames.push({rms:Math.sqrt(s/n),zcr:z/n,sp:b.sp,tot:b.tot,side:monoish?0:eS/eM});
     if(this.frames.length>60) this.frames.shift();
     const N=this.ring.length; for(let i=0;i<n;i++){this.ring[this.ri]=mid[i]; this.ri=(this.ri+1)%N} this.filled=Math.min(N,this.filled+n);
+    this.abs+=n; const sr=ctx.sampleRate, hop=Math.round(sr*FP_HOP), Lq=this.fpQ.length;
+    while(this.fpNext<=this.abs){
+      let idx=((this.ri-(this.abs-(this.fpNext-FN)))%N+N)%N;
+      for(let i=0;i<FN;i++){ this.win[i]=this.ring[idx]; idx=idx+1===N?0:idx+1 }
+      const bits=fpPush(this.fpS,fpBands(this.win,sr));
+      if(bits>=0){ this.fpQ[this.fpW%Lq]=bits; this.fpW++ }
+      this.fpNext+=hop;
+    }
   }
   heuristic(){
     const f=this.frames, n=f.length; if(n<20) return null;
@@ -636,9 +701,10 @@ class Probe{
   update(){
     const h=this.heur=this.heuristic(); if(!h) return;
     let p=h.p; if(cfg.ai&&clf&&this.yam.length) p=.7*avg(this.yam)+.3*h.p;
-    if(h.silent) p=1;
+    if(h.silent||performance.now()-this.adHit<5000) p=1;
     this.prob+=(p-this.prob)*(this===main?.18:.35);
   }
+  recentFp(n){ const L=this.fpQ.length; n=Math.min(n,this.fpW,L); const out=new Uint32Array(n); for(let i=0;i<n;i++) out[i]=this.fpQ[(this.fpW-n+i)%L]; return out }
   get ready(){ return this.ok&&this.frames.length>=20 }
 }
 function dropProbe(pr){ pr.stop(); if(probes.get(pr.st.id)===pr) probes.delete(pr.st.id) }
@@ -730,6 +796,7 @@ function tick(){
   }
   if(clf&&cfg.ai){ let n=0;
     for(const pr of probes.values()){ if(!pr.ok||n>=2) continue; const iv=pr===main?1000:2500; if(now-pr.lastCls>=iv){pr.lastCls=now; runAI(pr); n++} } }
+  if(ads.length) for(const pr of probes.values()){ if(!pr.ok) continue; const iv=pr===main?1000:3000; if(now-pr.lastAdChk>=iv){ pr.lastAdChk=now; checkAds(pr) } }
   decide();
   if(ticks%4===0){ learn(); updFavStatus(); renderEng() }
   if(ticks%20===0){ manageMonitors(); store.set('stats',stats) }
@@ -744,10 +811,11 @@ function decide(){
   }
   if(!main||!main.ok) return;
   const h=main.heur; if(!h){ setStatus('load','מאזין…'); renderMeter(null); return }
-  const T=thr(), talk=h.silent||main.prob>=T, dt=.25;
+  const T=thr(), adNow=performance.now()-main.adHit<5000, talk=h.silent||adNow||main.prob>=T, dt=.25;
+  if(adNow&&main.adLogged!==main.adId){ main.adLogged=main.adId; log(`${cur.name}: פרסומת מוכרת`); talkT=Math.max(talkT,(scanning?cfg.probeSec:cfg.talkSec)-2) }
   if(talk){ talkT+=dt; musicT=0 } else { musicT+=dt; talkT=musicT>4?0:Math.max(0,talkT-dt*.5) }
   if(musicT>30){ scanning=false; visited.clear() }
-  setStatus(talk?'talk':'music', h.silent?'שקט':talk?'דיבור / פרסומת':'מוזיקה');
+  setStatus(talk?'talk':'music', h.silent?'שקט':adNow?'פרסומת מוכרת':talk?'דיבור / פרסומת':'מוזיקה');
   renderMeter(main.prob);
   const limit=scanning?cfg.probeSec:cfg.talkSec, held=Date.now()<holdUntil;
   setCount(!cfg.auto?'':held?'הכל בדיבורים – בודק שוב בקרוב':talk&&talkT>1?`עובר בעוד ${Math.max(0,Math.ceil(limit-talkT))} שנ׳`:'');
@@ -776,7 +844,7 @@ function next(reason){
     log('בכל המועדפות יש עכשיו דיבורים – נשאר כאן דקה'); return;
   }
   scanning=!best.live;
-  log(reason==='talk'?`${cur.name}: דיבורים → ${best.f.name}${best.live?' (שיר מתנגן שם)':''}`:`→ ${best.f.name}`);
+  log(reason==='talk'?`${cur.name}: ${main&&performance.now()-main.adHit<5000?'פרסומת':'דיבורים'} → ${best.f.name}${best.live?' (שיר מתנגן שם)':''}`:`→ ${best.f.name}`);
   tune(best.f,reason);
 }
 
@@ -1047,16 +1115,23 @@ $('#next').onclick=skip; $('#mNext').onclick=skip;
 $('#auto').onclick=()=>{ cfg.auto=!cfg.auto; saveCfg(); $('#auto').setAttribute('aria-pressed',cfg.auto); talkT=0; setCount('') };
 const sensFor=p=>Math.max(0,Math.min(100,Math.round((0.78-Math.min(.78,Math.max(.36,p)))/0.42*100)));
 $('#isMusic').onclick=()=>{
+  if(main&&performance.now()-main.adHit<8000&&main.adId){ ads=ads.filter(a=>a.id!==main.adId); saveAds(); main.adHit=0; main.adId=null; talkT=0; setCount(''); log('הוסר מרשימת הפרסומות'); return }
   if(!main||!main.heur||main.heur.silent) return;
   if(main.prob>=thr()){ cfg.sens=sensFor(main.prob+.06); saveCfg(); syncSet(); log('כויל: פחות רגיש לדיבור') }
   talkT=0; setCount('');
 };
 $('#isTalk').onclick=()=>{
-  if(main&&main.heur&&!main.heur.silent&&main.prob<thr()){ cfg.sens=sensFor(main.prob-.06); saveCfg(); syncSet(); log('כויל: רגיש יותר לדיבור') }
+  if(main&&main.ok&&!(performance.now()-main.adHit<5000)&&markAd(main)) log(`נשמרה כפרסומת · ${ads.length} שמורות`);
+  /* nudge sensitivity only when the detector was close; an ad with music is handled by its fingerprint */
+  if(main&&main.heur&&!main.heur.silent&&main.prob<thr()&&main.prob>thr()-.15){ cfg.sens=sensFor(main.prob-.06); saveCfg(); syncSet(); log('כויל: רגיש יותר לדיבור') }
   holdUntil=0; if(cur&&favs.length) next('talk');
 };
 
 /* ======================= settings ======================= */
+let clrArmed=0;
+$('#adsClr').onclick=()=>{ if(!ads.length) return;
+  if(Date.now()-clrArmed>4000){ clrArmed=Date.now(); $('#adsClr').textContent='בטוח?'; setTimeout(()=>{$('#adsClr').textContent='מחק'},4000); return }
+  ads=[]; saveAds(); $('#adsClr').textContent='מחק'; log('רשימת הפרסומות נמחקה') };
 function syncSet(){
   $('#sens').value=cfg.sens; $('#sensV').textContent=cfg.sens+'%';
   $('#talk').value=cfg.talkSec; $('#talkV').textContent=cfg.talkSec+' שניות';
@@ -1180,7 +1255,7 @@ if(isIOS&&!standalone&&/Safari/.test(navigator.userAgent)&&!/CriOS|FxiOS|EdgiOS/
 
 /* ======================= start ======================= */
 applyTV(); syncSet(); renderFavs(); renderNow();
-discover(false); setLocalChip(); detectCountry();
+saveAds(); discover(false); setLocalChip(); detectCountry();
 if(location.hash&&location.hash!=='#radio') history.replaceState(null,'','#radio');
 go('radio',false);
 if(isTV()) setTimeout(focusFirst,300);
