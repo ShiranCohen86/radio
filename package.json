@@ -1,0 +1,8 @@
+{
+  "name": "rak-muzika",
+  "private": true,
+  "type": "module",
+  "description": "רק מוזיקה – shared ad list API (Vercel functions in /api)",
+  "engines": { "node": "22.x" },
+  "dependencies": { "mongodb": "7.9.1" }
+}

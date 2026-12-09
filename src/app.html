@@ -339,6 +339,7 @@ label.row{cursor:pointer}
       <div class="row"><label for="sens">רגישות לדיבור</label><output id="sensV"></output><input type="range" id="sens" min="0" max="100" step="1"></div>
       <div class="row"><label for="talk">זמן דיבור לפני מעבר</label><output id="talkV"></output><input type="range" id="talk" min="5" max="90" step="5"></div>
       <div class="row"><span>פרסומות שמורות<br><small style="color:var(--mute)">נשמרות כשלוחצים „פרסומת / דיבור”, ומזוהות בכל התחנות</small></span><span><output id="adsV"></output> <button class="btn2" id="adsClr" style="min-height:2rem;margin-inline-start:.3rem">מחק</button></span></div>
+      <label class="row" id="shareRow"><span>לשתף פרסומות עם כל המשתמשים<br><small style="color:var(--mute)">פרסומת נכנסת לרשימה המשותפת אחרי שני מכשירים שסימנו אותה</small></span><span><input type="checkbox" class="sr" id="share"><span class="sw"></span></span></label>
       <div class="row"><label for="probe">בדיקת תחנה לא מנוטרת</label><output id="probeV"></output><input type="range" id="probe" min="4" max="30" step="1"></div>
     </div>
     <div class="sc">
@@ -468,7 +469,7 @@ const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&
 const store={get(k,d){try{const v=localStorage.getItem('rm.'+k);return v?JSON.parse(v):d}catch{return d}},set(k,v){try{localStorage.setItem('rm.'+k,JSON.stringify(v))}catch{}}};
 const isIOS=/iP(hone|ad|od)/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
 let favs=store.get('favs',[]);
-const cfg=Object.assign({sens:50,talkSec:20,probeSec:8,vol:.9,auto:true,prio:false,mon:isIOS?0:2,ai:true,wake:isIOS,tv:'auto'},store.get('cfg',{}));
+const cfg=Object.assign({sens:50,talkSec:20,probeSec:8,vol:.9,auto:true,prio:false,mon:isIOS?0:2,ai:true,wake:isIOS,tv:'auto',share:true},store.get('cfg',{}));
 const stats=store.get('stats',{}), stereoMem=store.get('stereo',{});
 const saveCfg=()=>store.set('cfg',cfg), saveFavs=()=>store.set('favs',favs);
 const thr=()=>0.78-cfg.sens/100*0.42;
@@ -582,16 +583,45 @@ const AD_MATCH=.32, AD_KEEP=1120, AD_QUERY=186, AD_MAX=100;
 const u32ToB64=u=>{ const b=new Uint8Array(u.buffer,u.byteOffset,u.byteLength); let s=''; for(let i=0;i<b.length;i++) s+=String.fromCharCode(b[i]); return btoa(s) };
 const b64ToU32=s=>{ try{ const bin=atob(s), b=new Uint8Array(bin.length&~3); for(let i=0;i<b.length;i++) b[i]=bin.charCodeAt(i); return new Uint32Array(b.buffer) }catch{ return new Uint32Array(0) } };
 let ads=store.get('ads',[]).map(a=>({id:a.id,t:a.t,st:a.st,name:a.name,fp:b64ToU32(a.fp)})).filter(a=>a.fp.length>=AD_QUERY);
-function saveAds(){ store.set('ads',ads.map(a=>({id:a.id,t:a.t,st:a.st,name:a.name,fp:u32ToB64(a.fp)}))); const o=document.getElementById('adsV'); if(o) o.textContent=ads.length?ads.length+' שמורות':'אין עדיין' }
+function saveAds(){ store.set('ads',ads.map(a=>({id:a.id,t:a.t,st:a.st,name:a.name,fp:u32ToB64(a.fp)}))); showAdCount() }
+function showAdCount(){ const o=document.getElementById('adsV'); if(o) o.textContent=`${ads.length} שלי`+(SHARE_API&&cfg.share?` · ${shared.length} משותפות`:'') }
+
+/* ---- shared ad list: every user's marks, confirmed by at least two devices (server in /api, MongoDB) ---- */
+const SHARE_API=''; // set to the deployed API, e.g. 'https://rak-muzika.vercel.app/api'
+const DEVICE=store.get('device',null)||(()=>{ const id=typeof crypto!=='undefined'&&crypto.randomUUID?crypto.randomUUID():'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g,c=>{const r=Math.random()*16|0;return (c==='x'?r:(r&3|8)).toString(16)}); store.set('device',id); return id })();
+const hiddenShared=new Set(store.get('adsHidden',[]));
+const toShared=list=>list.filter(a=>!hiddenShared.has('s:'+a.id)).map(a=>({id:'s:'+a.id,fp:b64ToU32(a.fp),n:a.n})).filter(a=>a.fp.length>=AD_QUERY);
+let shared=toShared(store.get('adsShared',[]));
+let syncing=false;
+async function syncShared(force){
+  if(!SHARE_API||!cfg.share||syncing) return; if(!force&&Date.now()-store.get('adsSync',0)<3*3600e3) return;
+  syncing=true;
+  try{
+    const out=store.get('adsOut',[]), left=[];
+    for(const it of out){ try{ const r=await fetch(SHARE_API+'/ads',{method:'POST',headers:{'Content-Type':'text/plain'},body:JSON.stringify(it),signal:timeout(12000)}); if(r.status>=500) left.push(it) }catch{ left.push(it) } }
+    store.set('adsOut',left.slice(-20));
+    const j=await getJson(SHARE_API+'/ads',12000);
+    if(j&&Array.isArray(j.ads)){ store.set('adsShared',j.ads); store.set('adsSync',Date.now()); shared=toShared(j.ads); showAdCount() }
+  }catch{} finally{ syncing=false }
+}
+function shareAd(a){
+  if(!SHARE_API||!cfg.share) return;
+  const out=store.get('adsOut',[]); out.push({device:DEVICE,fp:u32ToB64(a.fp),st:a.st,name:a.name}); store.set('adsOut',out.slice(-20));
+  syncShared(true);
+}
+function voteMusic(id){
+  hiddenShared.add(id); store.set('adsHidden',[...hiddenShared].slice(-500)); shared=shared.filter(a=>a.id!==id); showAdCount();
+  if(SHARE_API) fetch(SHARE_API+'/vote',{method:'POST',headers:{'Content-Type':'text/plain'},body:JSON.stringify({device:DEVICE,id:id.slice(2)})}).catch(()=>{});
+}
 function markAd(pr){
   const fp=pr.recentFp(AD_KEEP); if(fp.length<370) return false;
-  ads.push({id:'a'+Date.now(),t:Date.now(),st:pr.st.id,name:pr.st.name,fp}); while(ads.length>AD_MAX) ads.shift(); saveAds();
+  ads.push({id:'a'+Date.now(),t:Date.now(),st:pr.st.id,name:pr.st.name,fp}); while(ads.length>AD_MAX) ads.shift(); saveAds(); shareAd(ads[ads.length-1]);
   pr.adHit=performance.now(); pr.adId=ads[ads.length-1].id; pr.adLogged=pr.adId; return true;
 }
 function checkAds(pr){
-  if(!ads.length||pr.fpW<AD_QUERY+4) return;
+  if((!ads.length&&!shared.length)||pr.fpW<AD_QUERY+4) return;
   const q=pr.recentFp(AD_QUERY);
-  for(const a of ads) if(fpMatch(q,a.fp)<AD_MATCH){ pr.adHit=performance.now(); pr.adId=a.id; return }
+  for(const list of [ads,shared]) for(const a of list) if(fpMatch(q,a.fp)<AD_MATCH){ pr.adHit=performance.now(); pr.adId=a.id; return }
 }
 const ramp=(x,a,b)=>Math.min(1,Math.max(0,(x-a)/(b-a)));
 const avg=a=>a.reduce((s,x)=>s+x,0)/(a.length||1);
@@ -796,7 +826,7 @@ function tick(){
   }
   if(clf&&cfg.ai){ let n=0;
     for(const pr of probes.values()){ if(!pr.ok||n>=2) continue; const iv=pr===main?1000:2500; if(now-pr.lastCls>=iv){pr.lastCls=now; runAI(pr); n++} } }
-  if(ads.length) for(const pr of probes.values()){ if(!pr.ok) continue; const iv=pr===main?1000:3000; if(now-pr.lastAdChk>=iv){ pr.lastAdChk=now; checkAds(pr) } }
+  if(ads.length||shared.length) for(const pr of probes.values()){ if(!pr.ok) continue; const iv=pr===main?1000:3000; if(now-pr.lastAdChk>=iv){ pr.lastAdChk=now; checkAds(pr) } }
   decide();
   if(ticks%4===0){ learn(); updFavStatus(); renderEng() }
   if(ticks%20===0){ manageMonitors(); store.set('stats',stats) }
@@ -1115,7 +1145,7 @@ $('#next').onclick=skip; $('#mNext').onclick=skip;
 $('#auto').onclick=()=>{ cfg.auto=!cfg.auto; saveCfg(); $('#auto').setAttribute('aria-pressed',cfg.auto); talkT=0; setCount('') };
 const sensFor=p=>Math.max(0,Math.min(100,Math.round((0.78-Math.min(.78,Math.max(.36,p)))/0.42*100)));
 $('#isMusic').onclick=()=>{
-  if(main&&performance.now()-main.adHit<8000&&main.adId){ ads=ads.filter(a=>a.id!==main.adId); saveAds(); main.adHit=0; main.adId=null; talkT=0; setCount(''); log('הוסר מרשימת הפרסומות'); return }
+  if(main&&performance.now()-main.adHit<8000&&main.adId){ if(main.adId.startsWith('s:')) voteMusic(main.adId); else { ads=ads.filter(a=>a.id!==main.adId); saveAds() } main.adHit=0; main.adId=null; talkT=0; setCount(''); log('הוסר מרשימת הפרסומות'); return }
   if(!main||!main.heur||main.heur.silent) return;
   if(main.prob>=thr()){ cfg.sens=sensFor(main.prob+.06); saveCfg(); syncSet(); log('כויל: פחות רגיש לדיבור') }
   talkT=0; setCount('');
@@ -1138,7 +1168,7 @@ function syncSet(){
   $('#probe').value=cfg.probeSec; $('#probeV').textContent=cfg.probeSec+' שניות';
   $('#mon').value=cfg.mon; $('#monV').textContent=cfg.mon?`${cfg.mon} תחנות · ≈${cfg.mon*60}MB לשעה`:'כבוי';
   $('#vol').value=$('#volF').value=cfg.vol; $('#volV').textContent=Math.round(cfg.vol*100)+'%';
-  $('#prio').checked=cfg.prio; $('#ai').checked=cfg.ai; $('#wake').checked=cfg.wake; $('#auto').setAttribute('aria-pressed',cfg.auto);
+  $('#prio').checked=cfg.prio; $('#share').checked=cfg.share; $('#shareRow').hidden=!SHARE_API; $('#ai').checked=cfg.ai; $('#wake').checked=cfg.wake; $('#auto').setAttribute('aria-pressed',cfg.auto);
   document.querySelectorAll('#tvSeg button').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.tv===cfg.tv)));
   drawVU(); lastP=null; renderMeter(playing&&main&&main.heur?main.prob:null); renderEng();
 }
@@ -1147,6 +1177,7 @@ for(const [id,key] of [['sens','sens'],['talk','talkSec'],['probe','probeSec'],[
 const setVol=v=>{cfg.vol=+v; aP.volume=cfg.vol; if(master) master.gain.value=cfg.vol; saveCfg(); $('#vol').value=$('#volF').value=cfg.vol; $('#volV').textContent=Math.round(cfg.vol*100)+'%'};
 $('#vol').oninput=e=>setVol(e.target.value); $('#volF').oninput=e=>setVol(e.target.value);
 $('#prio').onchange=e=>{cfg.prio=e.target.checked; saveCfg()};
+$('#share').onchange=e=>{cfg.share=e.target.checked; saveCfg(); showAdCount(); if(cfg.share) syncShared(true)};
 $('#ai').onchange=e=>{cfg.ai=e.target.checked; saveCfg(); if(cfg.ai&&playing) loadAI(); syncSet()};
 $('#wake').onchange=e=>{cfg.wake=e.target.checked; saveCfg(); cfg.wake?wakeOn():wakeOff()};
 $('#stabs').onclick=e=>{const b=e.target.closest('button'); if(!b) return; const t=+b.dataset.t;
@@ -1255,7 +1286,8 @@ if(isIOS&&!standalone&&/Safari/.test(navigator.userAgent)&&!/CriOS|FxiOS|EdgiOS/
 
 /* ======================= start ======================= */
 applyTV(); syncSet(); renderFavs(); renderNow();
-saveAds(); discover(false); setLocalChip(); detectCountry();
+showAdCount(); discover(false); setLocalChip(); detectCountry();
+setTimeout(()=>syncShared(false),4000); setInterval(()=>syncShared(false),3600e3);
 if(location.hash&&location.hash!=='#radio') history.replaceState(null,'','#radio');
 go('radio',false);
 if(isTV()) setTimeout(focusFirst,300);
