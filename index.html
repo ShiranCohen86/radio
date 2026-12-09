@@ -238,7 +238,7 @@ main{min-height:0;position:relative;grid-row:1}
   <div class="face">
     <div class="top">
       <h1><i></i>רק מוזיקה</h1>
-      <div class="tools"><span class="badge" id="aiBadge">AI</span>
+      <div class="tools">
         <button class="ico" id="infoBtn" aria-label="יומן ופרטי זיהוי"><svg viewBox="0 0 24 24"><path d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm1 15h-2v-6h2zm0-8h-2V7h2z"/></svg></button></div>
     </div>
     <div class="dial off" id="dial" aria-label="חוגת תחנות"><div id="scale"></div><span class="needle" id="needle"></span></div>
@@ -335,7 +335,7 @@ label.row{cursor:pointer}
   <div class="sgrid">
     <div class="sc cur">
       <h3>זיהוי</h3>
-      <label class="row"><span>מודל AI ‏(YAMNet, רץ במכשיר)</span><span><input type="checkbox" class="sr" id="ai"><span class="sw"></span></span></label>
+      <label class="row"><span>מודל AI לזיהוי מוזיקה ודיבור<br><small style="color:var(--mute)" id="aiSub"></small></span><span><input type="checkbox" class="sr" id="ai"><span class="sw"></span></span></label>
       <div class="row"><label for="sens">רגישות לדיבור</label><output id="sensV"></output><input type="range" id="sens" min="0" max="100" step="1"></div>
       <div class="row"><label for="talk">זמן דיבור לפני מעבר</label><output id="talkV"></output><input type="range" id="talk" min="5" max="90" step="5"></div>
       <div class="row"><span>פרסומות שמורות<br><small style="color:var(--mute)">נשמרות כשלוחצים „פרסומת / דיבור”, ומזוהות בכל התחנות</small></span><span><output id="adsV"></output> <button class="btn2" id="adsClr" style="min-height:2rem;margin-inline-start:.3rem">מחק</button></span></div>
@@ -670,6 +670,9 @@ if(m==='on'||(m==='auto'&&tv))document.documentElement.classList.add('tv')}catch
       pr.adId = a.id;
       return;
     }
+  }, aiRetry2 = function(sec) {
+    clearTimeout(aiRetryT);
+    aiRetryT = setTimeout(loadAI, sec * 1e3);
   }, runAI2 = function(pr) {
     var _a, _b, _c;
     if (!clf || pr.filled < pr.ring.length) return;
@@ -680,9 +683,14 @@ if(m==='on'||(m==='auto'&&tv))document.documentElement.classList.add('tv')}catch
     try {
       res = clf.classify(buf, ctx.sampleRate);
     } catch (e) {
-      console.warn(e);
-      aiState = "fail";
+      console.warn("AI error, restarting", e);
+      try {
+        clf.close();
+      } catch {
+      }
       clf = null;
+      aiState = "wait";
+      aiRetry2(5);
       renderEng2();
       return;
     }
@@ -992,11 +1000,12 @@ if(m==='on'||(m==='auto'&&tv))document.documentElement.classList.add('tv')}catch
     const h = main == null ? void 0 : main.heur;
     if (!$("#infoSheet").hidden) $("#dbg").textContent = p != null && h && !h.silent ? `p ${main.prob.toFixed(2)}/${thr().toFixed(2)}` + (main.yam.length ? ` \xB7 AI ${avg(main.yam).toFixed(2)}` : "") + ` \xB7 sig ${h.p.toFixed(2)} \xB7 dyn ${h.dbStd.toFixed(1)}dB \xB7 voice ${h.spR * 100 | 0}% \xB7 side ${h.side.toFixed(3)}${h.stereo ? "" : " mono"}` + (main.top ? ` \xB7 ${main.top}` : "") : "\u05E4\u05E8\u05D8\u05D9 \u05D4\u05D6\u05D9\u05D4\u05D5\u05D9 \u05D9\u05D5\u05E4\u05D9\u05E2\u05D5 \u05DB\u05E9\u05EA\u05D7\u05E0\u05D4 \u05EA\u05EA\u05E0\u05D2\u05DF";
   }, renderEng2 = function() {
-    const b = $("#aiBadge"), st = cfg.ai ? aiState : "off";
-    b.textContent = { off: cfg.ai ? "AI" : "AI \u05DB\u05D1\u05D5\u05D9", loading: "AI \u05E0\u05D8\u05E2\u05DF\u2026", on: "AI \u05E4\u05E2\u05D9\u05DC", fail: "AI \u05DC\u05D0 \u05D6\u05DE\u05D9\u05DF" }[st];
-    b.classList.toggle("on", st === "on");
+    const st = !cfg.ai ? "disabled" : aiState;
+    const sub = { disabled: "\u05DB\u05D1\u05D5\u05D9 \u2013 \u05D4\u05D6\u05D9\u05D4\u05D5\u05D9 \u05DC\u05E4\u05D9 \u05E0\u05D9\u05EA\u05D5\u05D7 \u05D4\u05E6\u05DC\u05D9\u05DC \u05D1\u05DC\u05D1\u05D3", off: "\u05D9\u05D5\u05E4\u05E2\u05DC \u05DB\u05E9\u05EA\u05EA\u05D7\u05D9\u05DC \u05DC\u05E0\u05D2\u05DF", loading: "\u05E0\u05D8\u05E2\u05DF\u2026", on: "\u05E4\u05E2\u05D9\u05DC", wait: "\u05DE\u05D7\u05DB\u05D4 \u05DC\u05D7\u05D9\u05D1\u05D5\u05E8 \u05D8\u05D5\u05D1, \u05D9\u05E0\u05E1\u05D4 \u05E9\u05D5\u05D1 \u05DC\u05D1\u05D3" }[st];
+    if ($("#aiSub").textContent !== sub) $("#aiSub").textContent = sub;
+    const how = st === "on" ? "AI + \u05E0\u05D9\u05EA\u05D5\u05D7 \u05D4\u05E6\u05DC\u05D9\u05DC" : st === "disabled" ? "\u05E0\u05D9\u05EA\u05D5\u05D7 \u05D4\u05E6\u05DC\u05D9\u05DC (AI \u05DB\u05D1\u05D5\u05D9)" : "\u05E0\u05D9\u05EA\u05D5\u05D7 \u05D4\u05E6\u05DC\u05D9\u05DC, \u05D4-AI \u05D9\u05E6\u05D8\u05E8\u05E3 \u05DB\u05E9\u05D9\u05D9\u05D8\u05E2\u05DF";
     const m = [...probes.values()].filter((p) => p !== main && p.ok).length;
-    $("#monState").textContent = `\u05DE\u05D5\u05D3\u05DC AI: ${{ off: cfg.ai ? "\u05D9\u05D9\u05D8\u05E2\u05DF \u05D1\u05D4\u05E4\u05E2\u05DC\u05D4" : "\u05DB\u05D1\u05D5\u05D9", loading: "\u05E0\u05D8\u05E2\u05DF", on: "\u05E4\u05E2\u05D9\u05DC", fail: "\u05DC\u05D0 \u05D6\u05DE\u05D9\u05DF \u2013 \u05E0\u05D9\u05EA\u05D5\u05D7 \u05D0\u05D5\u05EA \u05D1\u05DC\u05D1\u05D3" }[st]} \xB7 \u05E0\u05D9\u05D8\u05D5\u05E8 \u05D1\u05E8\u05E7\u05E2: ${playing ? m : 0} \u05EA\u05D7\u05E0\u05D5\u05EA`;
+    $("#monState").textContent = `\u05D6\u05D9\u05D4\u05D5\u05D9: ${how} \xB7 \u05E0\u05D9\u05D8\u05D5\u05E8 \u05D1\u05E8\u05E7\u05E2: ${playing ? m : 0} \u05EA\u05D7\u05E0\u05D5\u05EA`;
   }, log2 = function(m) {
     const d = /* @__PURE__ */ new Date();
     logs.unshift(`<li><time>${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}</time>${esc(m)}</li>`);
@@ -1226,7 +1235,7 @@ if(m==='on'||(m==='auto'&&tv))document.documentElement.classList.add('tv')}catch
   }, hidePop2 = function() {
     $("#pop").hidden = true;
   };
-  var ensureCtx = ensureCtx2, makeTap = makeTap2, silentURL = silentURL2, newEl = newEl2, unlock = unlock2, unlockPool = unlockPool2, getEl = getEl2, clearEl = clearEl2, loadHls = loadHls2, fft = fft2, bands = bands2, fpBins = fpBins2, fpBands = fpBands2, fpPush = fpPush2, pop32 = pop322, fpMatch = fpMatch2, saveAds = saveAds2, showAdCount = showAdCount2, shareAd = shareAd2, voteMusic = voteMusic2, markAd = markAd2, checkAds = checkAds2, runAI = runAI2, dropProbe = dropProbe2, swapMain = swapMain2, stopPlain = stopPlain2, playPlain = playPlain2, pause = pause2, setCors = setCors2, wantedIds = wantedIds2, learn = learn2, hist = hist2, tick = tick2, decide = decide2, next = next2, logoHtml = logoHtml2, setStatus = setStatus2, setCount = setCount2, renderNow = renderNow2, renderDial = renderDial2, placeNeedle = placeNeedle2, drawVU = drawVU2, renderMeter = renderMeter2, renderEng = renderEng2, log = log2, favStatus = favStatus2, updFavStatus = updFavStatus2, renderFavs = renderFavs2, pick = pick2, anyOk = anyOk2, apiHosts = apiHosts2, cacheGet = cacheGet2, cachePut = cachePut2, guessCC = guessCC2, ccName = ccName2, setLocalChip = setLocalChip2, showRes = showRes2, runChip = runChip2, search = search2, renderRes = renderRes2, go = go2, syncMini = syncMini2, openSheet = openSheet2, closeSheets = closeSheets2, togglePlay = togglePlay2, skip = skip2, syncSet = syncSet2, applyTV = applyTV2, focusables = focusables2, focusFirst = focusFirst2, moveFocus = moveFocus2, setMeta = setMeta2, wakeOff = wakeOff2, showPop = showPop2, hidePop = hidePop2;
+  var ensureCtx = ensureCtx2, makeTap = makeTap2, silentURL = silentURL2, newEl = newEl2, unlock = unlock2, unlockPool = unlockPool2, getEl = getEl2, clearEl = clearEl2, loadHls = loadHls2, fft = fft2, bands = bands2, fpBins = fpBins2, fpBands = fpBands2, fpPush = fpPush2, pop32 = pop322, fpMatch = fpMatch2, saveAds = saveAds2, showAdCount = showAdCount2, shareAd = shareAd2, voteMusic = voteMusic2, markAd = markAd2, checkAds = checkAds2, aiRetry = aiRetry2, runAI = runAI2, dropProbe = dropProbe2, swapMain = swapMain2, stopPlain = stopPlain2, playPlain = playPlain2, pause = pause2, setCors = setCors2, wantedIds = wantedIds2, learn = learn2, hist = hist2, tick = tick2, decide = decide2, next = next2, logoHtml = logoHtml2, setStatus = setStatus2, setCount = setCount2, renderNow = renderNow2, renderDial = renderDial2, placeNeedle = placeNeedle2, drawVU = drawVU2, renderMeter = renderMeter2, renderEng = renderEng2, log = log2, favStatus = favStatus2, updFavStatus = updFavStatus2, renderFavs = renderFavs2, pick = pick2, anyOk = anyOk2, apiHosts = apiHosts2, cacheGet = cacheGet2, cachePut = cachePut2, guessCC = guessCC2, ccName = ccName2, setLocalChip = setLocalChip2, showRes = showRes2, runChip = runChip2, search = search2, renderRes = renderRes2, go = go2, syncMini = syncMini2, openSheet = openSheet2, closeSheets = closeSheets2, togglePlay = togglePlay2, skip = skip2, syncSet = syncSet2, applyTV = applyTV2, focusables = focusables2, focusFirst = focusFirst2, moveFocus = moveFocus2, setMeta = setMeta2, wakeOff = wakeOff2, showPop = showPop2, hidePop = hidePop2;
   const $ = (s) => document.querySelector(s);
   const esc = (s) => String(s != null ? s : "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
   const store = { get(k, d) {
@@ -1342,14 +1351,15 @@ registerProcessor('tap',Tap);`;
   }
   const ramp = (x, a, b) => Math.min(1, Math.max(0, (x - a) / (b - a)));
   const avg = (a) => a.reduce((s, x) => s + x, 0) / (a.length || 1);
-  let clf = null, aiState = "off";
+  let clf = null, aiState = "off", aiTries = 0, aiRetryT = 0, aiMod = null, aiFs = null;
   async function loadAI() {
     if (clf || aiState === "loading" || !cfg.ai) return;
     aiState = "loading";
+    clearTimeout(aiRetryT);
     renderEng2();
     try {
-      const mod = await import(MP + "/audio_bundle.mjs");
-      const fs = await mod.FilesetResolver.forAudioTasks(MP + "/wasm");
+      const mod = aiMod = aiMod || await import(MP + "/audio_bundle.mjs");
+      const fs = aiFs = aiFs || await mod.FilesetResolver.forAudioTasks(MP + "/wasm");
       let model = MODEL;
       try {
         const r = await fetch("yamnet.tflite", { method: "HEAD" });
@@ -1358,9 +1368,12 @@ registerProcessor('tap',Tap);`;
       }
       clf = await mod.AudioClassifier.createFromOptions(fs, { baseOptions: { modelAssetPath: model }, maxResults: -1 });
       aiState = "on";
+      aiTries = 0;
     } catch (e) {
       console.warn("AI load failed", e);
-      aiState = "fail";
+      aiState = "wait";
+      aiTries++;
+      aiRetry2(Math.min(300, 30 * Math.pow(2, aiTries - 1)));
     }
     renderEng2();
   }
@@ -2077,6 +2090,7 @@ registerProcessor('tap',Tap);`;
     wakeOn();
     if (ctx && ctx.state !== "running") ctx.resume().catch(() => {
     });
+    if (cfg.ai && playing && !clf) loadAI();
     if (playing && main && (main.el.paused || performance.now() - main.lastMove > 5e3)) tune(cur, "retry");
   });
   if ("serviceWorker" in navigator && location.protocol.startsWith("http")) navigator.serviceWorker.register("sw.js").catch(() => {
