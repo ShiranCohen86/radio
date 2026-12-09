@@ -665,7 +665,7 @@ class Probe{
     this.yam=[]; this.prob=.5; this.heur=null; this.stereoSeen=stereoMem[st.id]||0; this.top=''; this.lastCls=0;
     this.lastT=-1; this.lastMove=performance.now(); this.failed=false;
     this.fpQ=new Uint32Array(AD_KEEP); this.fpW=0; this.abs=0; this.fpNext=FN; this.fpS=fpState(); this.win=new Float32Array(FN);
-    this.adHit=0; this.adId=null; this.adLogged=0; this.lastAdChk=0;
+    this.adHit=-1e9; this.adId=null; this.adLogged=0; // -1e9: never matched (0 would look 'recent' in the first seconds after the page opens) this.lastAdChk=0;
     this.out=ctx.createGain(); this.out.gain.value=0; this.out.connect(master);
   }
   start(){
@@ -1149,7 +1149,7 @@ $('#next').onclick=skip; $('#mNext').onclick=skip;
 $('#auto').onclick=()=>{ cfg.auto=!cfg.auto; saveCfg(); $('#auto').setAttribute('aria-pressed',cfg.auto); talkT=0; setCount('') };
 const sensFor=p=>Math.max(0,Math.min(100,Math.round((0.78-Math.min(.78,Math.max(.36,p)))/0.42*100)));
 $('#isMusic').onclick=()=>{
-  if(main&&performance.now()-main.adHit<8000&&main.adId){ if(main.adId.startsWith('s:')) voteMusic(main.adId); else { ads=ads.filter(a=>a.id!==main.adId); saveAds() } main.adHit=0; main.adId=null; talkT=0; setCount(''); log('הוסר מרשימת הפרסומות'); return }
+  if(main&&performance.now()-main.adHit<8000&&main.adId){ if(main.adId.startsWith('s:')) voteMusic(main.adId); else { ads=ads.filter(a=>a.id!==main.adId); saveAds() } main.adHit=-1e9; main.adId=null; talkT=0; setCount(''); log('הוסר מרשימת הפרסומות'); return }
   if(!main||!main.heur||main.heur.silent) return;
   if(main.prob>=thr()){ cfg.sens=sensFor(main.prob+.06); saveCfg(); syncSet(); log('כויל: פחות רגיש לדיבור') }
   talkT=0; setCount('');
