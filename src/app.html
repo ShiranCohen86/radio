@@ -628,10 +628,13 @@ const avg=a=>a.reduce((s,x)=>s+x,0)/(a.length||1);
 
 /* ======================= AI model (YAMNet via MediaPipe) ======================= */
 /* loads quietly in the background; if the network fails it retries by itself (30 s, 1 min, 2 min… up to 5 min) */
-let clf=null, aiState='off', aiTries=0, aiRetryT=0, aiMod=null, aiFs=null;
+let clf=null, aiState='off', aiTries=0, aiRetryT=0, aiMod=null, aiFs=null, aiCrashes=0;
+/* MediaPipe's WebAssembly prints warnings through a global dbg(); browsers have none, so its first warning threw
+   inside classify() — the model looked broken and was reloaded again and again. Give it a quiet logger. */
+if(typeof window.dbg!=='function') window.dbg=function(){};
 function aiRetry(sec){ clearTimeout(aiRetryT); aiRetryT=setTimeout(loadAI,sec*1000) }
 async function loadAI(){
-  if(clf||aiState==='loading'||!cfg.ai) return; aiState='loading'; clearTimeout(aiRetryT); renderEng();
+  if(clf||aiState==='loading'||aiState==='gave-up'||!cfg.ai) return; aiState='loading'; clearTimeout(aiRetryT); renderEng();
   try{
     const mod=aiMod=aiMod||await import(MP+'/audio_bundle.mjs');
     const fs=aiFs=aiFs||await mod.FilesetResolver.forAudioTasks(MP+'/wasm');
@@ -646,7 +649,10 @@ const SPEECH=['speech','narration, monologue','conversation','male speech, man s
 function runAI(pr){
   if(!clf||pr.filled<pr.ring.length) return;
   const n=pr.ring.length, buf=new Float32Array(n); buf.set(pr.ring.subarray(pr.ri)); buf.set(pr.ring.subarray(0,pr.ri),n-pr.ri);
-  let res; try{ res=clf.classify(buf,ctx.sampleRate) }catch(e){ console.warn('AI error, restarting',e); try{clf.close()}catch{} clf=null; aiState='wait'; aiRetry(5); renderEng(); return }
+  let res; try{ res=clf.classify(buf,ctx.sampleRate) }catch(e){ console.warn('AI error',e); try{clf.close()}catch{} clf=null; aiCrashes++;
+    /* restart at most twice per session, slowly; after that keep detecting by sound analysis only */
+    if(aiCrashes<=2){ aiState='wait'; aiRetry(60*aiCrashes) } else aiState='gave-up';
+    renderEng(); return }
   const cats=res?.[res.length-1]?.classifications?.[0]?.categories; if(!cats?.length) return;
   const sc={}; for(const c of cats) sc[(c.categoryName||c.displayName||'').toLowerCase()]=c.score;
   const g=k=>sc[k]||0;
@@ -940,7 +946,7 @@ function renderMeter(p){
 }
 function renderEng(){
   const st=!cfg.ai?'disabled':aiState;
-  const sub={disabled:'כבוי – הזיהוי לפי ניתוח הצליל בלבד',off:'יופעל כשתתחיל לנגן',loading:'נטען…',on:'פעיל',wait:'מחכה לחיבור טוב, ינסה שוב לבד'}[st];
+  const sub={disabled:'כבוי – הזיהוי לפי ניתוח הצליל בלבד',off:'יופעל כשתתחיל לנגן',loading:'נטען…',on:'פעיל',wait:'מחכה לחיבור טוב, ינסה שוב לבד','gave-up':'לא עובד במכשיר הזה – הזיהוי לפי ניתוח הצליל'}[st];
   if($('#aiSub').textContent!==sub) $('#aiSub').textContent=sub;
   const how=st==='on'?'AI + ניתוח הצליל':st==='disabled'?'ניתוח הצליל (AI כבוי)':'ניתוח הצליל, ה-AI יצטרף כשייטען';
   const m=[...probes.values()].filter(p=>p!==main&&p.ok).length;
