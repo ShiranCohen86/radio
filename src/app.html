@@ -436,6 +436,15 @@ label.row{cursor:pointer}
   <div class="acts" id="popActs"><button class="no" id="popNo">לא עכשיו</button><button class="yes" id="popYes">התקן</button></div>
 </div>
 
+<!-- ============ NEW VERSION BAR ============ -->
+<style>
+.upd{position:fixed;top:calc(.6rem + var(--safeT));left:50%;transform:translateX(-50%);z-index:11;display:flex;align-items:center;gap:.7rem;
+  padding:.45rem .5rem .45rem .9rem;background:var(--ink);color:var(--bg);border-radius:99rem;box-shadow:0 .6rem 1.8rem rgba(0,0,0,.3);
+  font-size:.88rem;font-weight:500;white-space:nowrap;animation:fade .3s}
+.upd button{min-height:2.2rem;padding:0 1rem;border-radius:99rem;background:var(--acc);color:#fff;font-weight:500}
+</style>
+<div class="upd" id="upd" role="status" hidden><span>יש גרסה חדשה</span><button id="updBtn">רענן</button></div>
+
 <!-- ============ TV ============ -->
 <style>
 html.tv{font-size:1.04vw}
@@ -1324,6 +1333,23 @@ $('#pop').onclick=async e=>{
 addEventListener('beforeinstallprompt',()=>setTimeout(()=>showPop(false),2500));
 addEventListener('appinstalled',hidePop);
 if(isIOS&&!standalone&&/Safari/.test(navigator.userAgent)&&!/CriOS|FxiOS|EdgiOS/.test(navigator.userAgent)) setTimeout(()=>showPop(true),3000);
+
+/* ======================= new version: refresh by itself when nothing plays, otherwise offer it ======================= */
+const BUILD='__BUILD__';
+async function checkVersion(){
+  if(!location.protocol.startsWith('http')) return;
+  try{
+    const r=await fetch('version.json',{cache:'no-store'}); if(!r.ok) return;
+    const v=String((await r.json()).v||''); if(!v||v===BUILD) return;
+    let tried=''; try{ tried=sessionStorage.getItem('rm.reloadFor')||'' }catch{}
+    if(tried===v) return; // already reloaded for this version and still got the old page: don't loop
+    if(!playing){ try{ sessionStorage.setItem('rm.reloadFor',v) }catch{} location.reload(); return }
+    $('#upd').hidden=false;
+  }catch{}
+}
+$('#updBtn').onclick=()=>{ try{ sessionStorage.setItem('rm.reloadFor','') }catch{} location.reload() };
+document.addEventListener('visibilitychange',()=>{ if(document.visibilityState==='visible') checkVersion() });
+setInterval(checkVersion,30*60e3); setTimeout(checkVersion,5000);
 
 /* ======================= start ======================= */
 applyTV();
