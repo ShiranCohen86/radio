@@ -452,6 +452,14 @@ html.tv .mini{margin:0 0 0 0}
 html.tv :focus{outline:.22rem solid var(--acc);outline-offset:.2rem;box-shadow:0 0 1.4rem rgba(224,57,43,.45)}
 html.tv .tile:focus,html.tv .nb:focus,html.tv .rrow button:focus{transform:scale(1.06)}
 html.tv .tile,html.tv .nb{transition:transform .15s}
+html.tv .vu{display:grid!important}
+html.tv .vu svg{max-height:34vh;max-width:30rem}
+html.tv .face{padding:1.2rem 1.3rem;gap:1rem}
+html.tv .top h1{font-size:1.5rem}
+html.tv .stn{font-size:2rem}
+html.tv .knob{width:5.2rem;height:5.2rem}
+html.tv .dial{height:4.6rem}
+html.tv .mk{top:1.75rem}
 html.tv .fix button,html.tv .ph button{min-height:2.8rem}
 </style>
 <script>
@@ -634,7 +642,7 @@ let clf=null, aiState='off', aiTries=0, aiRetryT=0, aiMod=null, aiFs=null, aiCra
 if(typeof window.dbg!=='function') window.dbg=function(){};
 function aiRetry(sec){ clearTimeout(aiRetryT); aiRetryT=setTimeout(loadAI,sec*1000) }
 async function loadAI(){
-  if(clf||aiState==='loading'||aiState==='gave-up'||!cfg.ai) return; aiState='loading'; clearTimeout(aiRetryT); renderEng();
+  if(clf||aiState==='loading'||aiState==='gave-up'||!cfg.ai||overloaded) return; aiState='loading'; clearTimeout(aiRetryT); renderEng();
   try{
     const mod=aiMod=aiMod||await import(MP+'/audio_bundle.mjs');
     const fs=aiFs=aiFs||await mod.FilesetResolver.forAudioTasks(MP+'/wasm');
@@ -671,7 +679,7 @@ class Probe{
     this.yam=[]; this.prob=.5; this.heur=null; this.stereoSeen=stereoMem[st.id]||0; this.top=''; this.lastCls=0;
     this.lastT=-1; this.lastMove=performance.now(); this.failed=false;
     this.fpQ=new Uint32Array(AD_KEEP); this.fpW=0; this.abs=0; this.fpNext=FN; this.fpS=fpState(); this.win=new Float32Array(FN);
-    this.adHit=-1e9; this.adId=null; this.adLogged=0; // -1e9: never matched (0 would look 'recent' in the first seconds after the page opens) this.lastAdChk=0;
+    this.adHit=-1e9; this.adId=null; this.adLogged=0; this.lastAdChk=0; /* -1e9: never matched (0 would look 'recent' right after the page opens) */
     this.out=ctx.createGain(); this.out.gain.value=0; this.out.connect(master);
   }
   start(){
@@ -713,6 +721,7 @@ class Probe{
     if(this.frames.length>60) this.frames.shift();
     const N=this.ring.length; for(let i=0;i<n;i++){this.ring[this.ri]=mid[i]; this.ri=(this.ri+1)%N} this.filled=Math.min(N,this.filled+n);
     this.abs+=n; const sr=ctx.sampleRate, hop=Math.round(sr*FP_HOP), Lq=this.fpQ.length;
+    if(this!==main&&!ads.length&&!shared.length) this.fpNext=Math.max(this.fpNext,this.abs);
     while(this.fpNext<=this.abs){
       let idx=((this.ri-(this.abs-(this.fpNext-FN)))%N+N)%N;
       for(let i=0;i<FN;i++){ this.win[i]=this.ring[idx]; idx=idx+1===N?0:idx+1 }
@@ -723,7 +732,7 @@ class Probe{
   }
   heuristic(){
     const f=this.frames, n=f.length; if(n<20) return null;
-    const mean=avg(f.map(x=>x.rms)); if(mean<.002) return {silent:true,p:1};
+    const mean=avg(f.map(x=>x.rms)); if(mean<1e-5) return {nosig:true,p:.5}; if(mean<.002) return {silent:true,p:1};
     const ler=f.filter(x=>x.rms<.5*mean).length/n;
     const dbs=f.map(x=>20*Math.log10(x.rms+1e-6)), top=Math.max(...dbs), cl=dbs.map(d=>Math.max(d,top-40));
     const dm=avg(cl), dbStd=Math.sqrt(avg(cl.map(d=>(d-dm)*(d-dm))));
@@ -791,7 +800,7 @@ function pause(){ wakeOff(); tok++; for(const pr of [...probes.values()]) dropPr
 function setCors(url,v){ corsOk[url]=v; const keep={}; for(const k in corsOk) if(corsOk[k]===true) keep[k]=true; store.set('cors',keep) }
 
 function wantedIds(){
-  const s=new Set(); if(!playing||cfg.mon<=0) return s; const now=Date.now();
+  const s=new Set(); if(!playing||cfg.mon<=0||noAnalysis||overloaded) return s; const now=Date.now();
   favs.filter(f=>f.id!==cur?.id&&corsOk[f.url]!==false&&!(deadUntil[f.id]>now)).slice(0,cfg.mon).forEach(f=>s.add(f.id)); return s;
 }
 async function manageMonitors(){
@@ -821,8 +830,15 @@ function hist(id){
 
 /* ======================= decision loop ======================= */
 let lastPT=-1,lastPMove=0,ticks=0;
+let noAnalysis=false, overloaded=false, busyMs=0, busyRatio=0, busyStrikes=0;
+/* main-thread load: total time of long tasks (>50 ms) in each 5 s window */
+try{ new PerformanceObserver(l=>{ for(const e of l.getEntries()) busyMs+=e.duration }).observe({entryTypes:['longtask']}) }catch{}
 function tick(){
   const now=performance.now(); ticks++;
+  /* overload guard: when long tasks fill over half of the time for 10 s, the device is too busy — stop extras */
+  if(ticks%20===0){ busyRatio=busyMs/5000; busyMs=0; busyStrikes=playing&&busyRatio>.5?busyStrikes+1:0;
+    if(!overloaded&&busyStrikes>=2){ overloaded=true; log('המכשיר עמוס – כיביתי ניטור ברקע ו-AI כדי שהנגינה תהיה חלקה');
+      for(const pr of [...probes.values()]) if(pr!==main) dropProbe(pr); if(clf){ try{clf.close()}catch{} clf=null; aiState='off' } renderEng() } }
   for(const pr of [...probes.values()]){
     if(!pr.ok) continue; pr.update();
     const a=pr.el; if(a.currentTime!==pr.lastT){pr.lastT=a.currentTime; pr.lastMove=now}
@@ -832,7 +848,7 @@ function tick(){
       else dropProbe(pr);
     }
   }
-  if(clf&&cfg.ai){ let n=0;
+  if(clf&&cfg.ai&&!overloaded){ let n=0;
     for(const pr of probes.values()){ if(!pr.ok||n>=2) continue; const iv=pr===main?1000:2500; if(now-pr.lastCls>=iv){pr.lastCls=now; runAI(pr); n++} } }
   if(ads.length||shared.length) for(const pr of probes.values()){ if(!pr.ok) continue; const iv=pr===main?1000:3000; if(now-pr.lastAdChk>=iv){ pr.lastAdChk=now; checkAds(pr) } }
   decide();
@@ -849,13 +865,21 @@ function decide(){
   }
   if(!main||!main.ok) return;
   const h=main.heur; if(!h){ setStatus('load','מאזין…'); renderMeter(null); return }
+  if(h.nosig){
+    /* the stream plays but analysis hears nothing: never switch on this, and stop background stations
+       (on such browsers they may be heard out loud) */
+    if(!noAnalysis&&performance.now()-main.lastMove<1500){ noAnalysis=true; log('הדפדפן הזה לא מאפשר לנתח את הצליל – מנגן בלי מעבר אוטומטי');
+      for(const pr of [...probes.values()]) if(pr!==main) dropProbe(pr); }
+    talkT=0; setStatus('','מנגן · ללא זיהוי'); renderMeter(null); setCount(''); return;
+  }
   const T=thr(), adNow=performance.now()-main.adHit<5000, talk=h.silent||adNow||main.prob>=T, dt=.25;
   if(adNow&&main.adLogged!==main.adId){ main.adLogged=main.adId; log(`${cur.name}: פרסומת מוכרת`); talkT=Math.max(talkT,(scanning?cfg.probeSec:cfg.talkSec)-2) }
   if(talk){ talkT+=dt; musicT=0 } else { musicT+=dt; talkT=musicT>4?0:Math.max(0,talkT-dt*.5) }
   if(musicT>30){ scanning=false; visited.clear() }
   setStatus(talk?'talk':'music', h.silent?'שקט':adNow?'פרסומת מוכרת':talk?'דיבור / פרסומת':'מוזיקה');
   renderMeter(main.prob);
-  const limit=scanning?cfg.probeSec:cfg.talkSec, held=Date.now()<holdUntil;
+  /* without the AI model the sound analysis alone is less sure, so wait longer before leaving */
+  const limit=(scanning?cfg.probeSec:cfg.talkSec)*(clf&&cfg.ai?1:1.5), held=Date.now()<holdUntil;
   setCount(!cfg.auto?'':held?'הכל בדיבורים – בודק שוב בקרוב':talk&&talkT>1?`עובר בעוד ${Math.max(0,Math.ceil(limit-talkT))} שנ׳`:'');
   if(cfg.auto&&!held&&talkT>=limit) next('talk');
 }
@@ -1296,13 +1320,15 @@ addEventListener('appinstalled',hidePop);
 if(isIOS&&!standalone&&/Safari/.test(navigator.userAgent)&&!/CriOS|FxiOS|EdgiOS/.test(navigator.userAgent)) setTimeout(()=>showPop(true),3000);
 
 /* ======================= start ======================= */
-applyTV(); syncSet(); renderFavs(); renderNow();
+applyTV();
+if(isTV()&&!store.get('tvInit',false)){ cfg.mon=0; saveCfg(); store.set('tvInit',1) }
+syncSet(); renderFavs(); renderNow();
 showAdCount(); discover(false); setLocalChip(); detectCountry();
 setTimeout(()=>syncShared(false),4000); setInterval(()=>syncShared(false),3600e3);
 if(location.hash&&location.hash!=='#radio') history.replaceState(null,'','#radio');
 go('radio',false);
 if(isTV()) setTimeout(focusFirst,300);
-window.__rm={probes,get main(){return main},get cur(){return cur},next,go};
+window.__rm={probes,get main(){return main},get cur(){return cur},get busy(){return busyRatio},next,go};
 }
 </script>
 </body>
