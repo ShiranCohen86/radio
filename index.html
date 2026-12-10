@@ -452,6 +452,14 @@ html.tv .mini{margin:0 0 0 0}
 html.tv :focus{outline:.22rem solid var(--acc);outline-offset:.2rem;box-shadow:0 0 1.4rem rgba(224,57,43,.45)}
 html.tv .tile:focus,html.tv .nb:focus,html.tv .rrow button:focus{transform:scale(1.06)}
 html.tv .tile,html.tv .nb{transition:transform .15s}
+html.tv .vu{display:grid!important}
+html.tv .vu svg{max-height:34vh;max-width:30rem}
+html.tv .face{padding:1.2rem 1.3rem;gap:1rem}
+html.tv .top h1{font-size:1.5rem}
+html.tv .stn{font-size:2rem}
+html.tv .knob{width:5.2rem;height:5.2rem}
+html.tv .dial{height:4.6rem}
+html.tv .mk{top:1.75rem}
 html.tv .fix button,html.tv .ph button{min-height:2.8rem}
 </style>
 <script>
@@ -770,7 +778,7 @@ if(m==='on'||(m==='auto'&&tv))document.documentElement.classList.add('tv')}catch
     store.set("cors", keep);
   }, wantedIds2 = function() {
     const s = /* @__PURE__ */ new Set();
-    if (!playing || cfg.mon <= 0) return s;
+    if (!playing || cfg.mon <= 0 || noAnalysis || overloaded) return s;
     const now = Date.now();
     favs.filter((f) => f.id !== (cur == null ? void 0 : cur.id) && corsOk[f.url] !== false && !(deadUntil[f.id] > now)).slice(0, cfg.mon).forEach((f) => s.add(f.id));
     return s;
@@ -801,6 +809,25 @@ if(m==='on'||(m==='auto'&&tv))document.documentElement.classList.add('tv')}catch
   }, tick2 = function() {
     const now = performance.now();
     ticks++;
+    if (ticks % 20 === 0) {
+      busyRatio = busyMs / 5e3;
+      busyMs = 0;
+      busyStrikes = playing && busyRatio > 0.5 ? busyStrikes + 1 : 0;
+      if (!overloaded && busyStrikes >= 2) {
+        overloaded = true;
+        log2("\u05D4\u05DE\u05DB\u05E9\u05D9\u05E8 \u05E2\u05DE\u05D5\u05E1 \u2013 \u05DB\u05D9\u05D1\u05D9\u05EA\u05D9 \u05E0\u05D9\u05D8\u05D5\u05E8 \u05D1\u05E8\u05E7\u05E2 \u05D5-AI \u05DB\u05D3\u05D9 \u05E9\u05D4\u05E0\u05D2\u05D9\u05E0\u05D4 \u05EA\u05D4\u05D9\u05D4 \u05D7\u05DC\u05E7\u05D4");
+        for (const pr of [...probes.values()]) if (pr !== main) dropProbe2(pr);
+        if (clf) {
+          try {
+            clf.close();
+          } catch {
+          }
+          clf = null;
+          aiState = "off";
+        }
+        renderEng2();
+      }
+    }
     for (const pr of [...probes.values()]) {
       if (!pr.ok) continue;
       pr.update();
@@ -819,7 +846,7 @@ if(m==='on'||(m==='auto'&&tv))document.documentElement.classList.add('tv')}catch
         } else dropProbe2(pr);
       }
     }
-    if (clf && cfg.ai) {
+    if (clf && cfg.ai && !overloaded) {
       let n = 0;
       for (const pr of probes.values()) {
         if (!pr.ok || n >= 2) continue;
@@ -871,6 +898,18 @@ if(m==='on'||(m==='auto'&&tv))document.documentElement.classList.add('tv')}catch
       renderMeter2(null);
       return;
     }
+    if (h.nosig) {
+      if (!noAnalysis && performance.now() - main.lastMove < 1500) {
+        noAnalysis = true;
+        log2("\u05D4\u05D3\u05E4\u05D3\u05E4\u05DF \u05D4\u05D6\u05D4 \u05DC\u05D0 \u05DE\u05D0\u05E4\u05E9\u05E8 \u05DC\u05E0\u05EA\u05D7 \u05D0\u05EA \u05D4\u05E6\u05DC\u05D9\u05DC \u2013 \u05DE\u05E0\u05D2\u05DF \u05D1\u05DC\u05D9 \u05DE\u05E2\u05D1\u05E8 \u05D0\u05D5\u05D8\u05D5\u05DE\u05D8\u05D9");
+        for (const pr of [...probes.values()]) if (pr !== main) dropProbe2(pr);
+      }
+      talkT = 0;
+      setStatus2("", "\u05DE\u05E0\u05D2\u05DF \xB7 \u05DC\u05DC\u05D0 \u05D6\u05D9\u05D4\u05D5\u05D9");
+      renderMeter2(null);
+      setCount2("");
+      return;
+    }
     const T = thr(), adNow = performance.now() - main.adHit < 5e3, talk = h.silent || adNow || main.prob >= T, dt = 0.25;
     if (adNow && main.adLogged !== main.adId) {
       main.adLogged = main.adId;
@@ -890,7 +929,7 @@ if(m==='on'||(m==='auto'&&tv))document.documentElement.classList.add('tv')}catch
     }
     setStatus2(talk ? "talk" : "music", h.silent ? "\u05E9\u05E7\u05D8" : adNow ? "\u05E4\u05E8\u05E1\u05D5\u05DE\u05EA \u05DE\u05D5\u05DB\u05E8\u05EA" : talk ? "\u05D3\u05D9\u05D1\u05D5\u05E8 / \u05E4\u05E8\u05E1\u05D5\u05DE\u05EA" : "\u05DE\u05D5\u05D6\u05D9\u05E7\u05D4");
     renderMeter2(main.prob);
-    const limit = scanning ? cfg.probeSec : cfg.talkSec, held = Date.now() < holdUntil;
+    const limit = (scanning ? cfg.probeSec : cfg.talkSec) * (clf && cfg.ai ? 1 : 1.5), held = Date.now() < holdUntil;
     setCount2(!cfg.auto ? "" : held ? "\u05D4\u05DB\u05DC \u05D1\u05D3\u05D9\u05D1\u05D5\u05E8\u05D9\u05DD \u2013 \u05D1\u05D5\u05D3\u05E7 \u05E9\u05D5\u05D1 \u05D1\u05E7\u05E8\u05D5\u05D1" : talk && talkT > 1 ? `\u05E2\u05D5\u05D1\u05E8 \u05D1\u05E2\u05D5\u05D3 ${Math.max(0, Math.ceil(limit - talkT))} \u05E9\u05E0\u05F3` : "");
     if (cfg.auto && !held && talkT >= limit) next2("talk");
   }, next2 = function(reason) {
@@ -1358,7 +1397,7 @@ registerProcessor('tap',Tap);`;
   if (typeof window.dbg !== "function") window.dbg = function() {
   };
   async function loadAI() {
-    if (clf || aiState === "loading" || aiState === "gave-up" || !cfg.ai) return;
+    if (clf || aiState === "loading" || aiState === "gave-up" || !cfg.ai || overloaded) return;
     aiState = "loading";
     clearTimeout(aiRetryT);
     renderEng2();
@@ -1415,6 +1454,7 @@ registerProcessor('tap',Tap);`;
       this.adHit = -1e9;
       this.adId = null;
       this.adLogged = 0;
+      this.lastAdChk = 0;
       this.out = ctx.createGain();
       this.out.gain.value = 0;
       this.out.connect(master);
@@ -1525,6 +1565,7 @@ registerProcessor('tap',Tap);`;
       this.filled = Math.min(N, this.filled + n);
       this.abs += n;
       const sr = ctx.sampleRate, hop = Math.round(sr * FP_HOP), Lq = this.fpQ.length;
+      if (this !== main && !ads.length && !shared.length) this.fpNext = Math.max(this.fpNext, this.abs);
       while (this.fpNext <= this.abs) {
         let idx = ((this.ri - (this.abs - (this.fpNext - FN))) % N + N) % N;
         for (let i = 0; i < FN; i++) {
@@ -1543,6 +1584,7 @@ registerProcessor('tap',Tap);`;
       const f = this.frames, n = f.length;
       if (n < 20) return null;
       const mean = avg(f.map((x) => x.rms));
+      if (mean < 1e-5) return { nosig: true, p: 0.5 };
       if (mean < 2e-3) return { silent: true, p: 1 };
       const ler = f.filter((x) => x.rms < 0.5 * mean).length / n;
       const dbs = f.map((x) => 20 * Math.log10(x.rms + 1e-6)), top = Math.max(...dbs), cl = dbs.map((d) => Math.max(d, top - 40));
@@ -1663,6 +1705,13 @@ registerProcessor('tap',Tap);`;
     return d.getHours() * 12 + Math.floor(d.getMinutes() / 5);
   };
   let lastPT = -1, lastPMove = 0, ticks = 0;
+  let noAnalysis = false, overloaded = false, busyMs = 0, busyRatio = 0, busyStrikes = 0;
+  try {
+    new PerformanceObserver((l) => {
+      for (const e of l.getEntries()) busyMs += e.duration;
+    }).observe({ entryTypes: ["longtask"] });
+  } catch {
+  }
   setInterval(tick2, 250);
   const PLAY = '<path d="M8 5v14l11-7z"/>', PAUSE = '<path d="M6 5h4v14H6zM14 5h4v14h-4z"/>';
   let lastStatus = "";
@@ -2139,6 +2188,11 @@ registerProcessor('tap',Tap);`;
   addEventListener("appinstalled", hidePop2);
   if (isIOS && !standalone && /Safari/.test(navigator.userAgent) && !/CriOS|FxiOS|EdgiOS/.test(navigator.userAgent)) setTimeout(() => showPop2(true), 3e3);
   applyTV2();
+  if (isTV() && !store.get("tvInit", false)) {
+    cfg.mon = 0;
+    saveCfg();
+    store.set("tvInit", 1);
+  }
   syncSet2();
   renderFavs2();
   renderNow2();
@@ -2155,6 +2209,8 @@ registerProcessor('tap',Tap);`;
     return main;
   }, get cur() {
     return cur;
+  }, get busy() {
+    return busyRatio;
   }, next: next2, go: go2 };
 }
 </script>
