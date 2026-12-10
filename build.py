@@ -13,4 +13,5 @@ out = subprocess.run(['npx', '--yes', 'esbuild@0.24.2', '--loader=js', '--target
 if out.returncode: raise SystemExit(out.stderr)
 html = src[:blocks[0].start()] + '<script>\n' + out.stdout + '</script>' + src[blocks[0].end():]
 (root/'index.html').write_text(html)
+(root/'version.json').write_text('{"v": "%s"}\n' % stamp)
 print('built', len(html), 'bytes;', out.stderr.strip() or 'no warnings')

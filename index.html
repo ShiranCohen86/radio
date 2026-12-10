@@ -89,7 +89,7 @@ main{min-height:0;position:relative;grid-row:1}
 @media (min-width:1200px){.nav{width:7rem}.view{padding:1.2rem 1.6rem 1rem}}
 </style>
 <nav class="nav" id="nav" aria-label="ניווט">
-  <div class="brand"><img src="icons/icon-192.png" alt="" width="40" height="40" style="width:2.6rem;height:2.6rem;border-radius:.7rem"><span class="owner">שירן כהן<br><small id="verRail">10.12.2026 15:05</small></span></div>
+  <div class="brand"><img src="icons/icon-192.png" alt="" width="40" height="40" style="width:2.6rem;height:2.6rem;border-radius:.7rem"><span class="owner">שירן כהן<br><small id="verRail">10.12.2026 15:10</small></span></div>
   <button class="nb" data-view="radio" aria-current="page"><svg viewBox="0 0 24 24"><path d="M3.2 7.1 17.8 2.4l.6 1.9L9.5 7H20a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V8c0-.4.1-.7.2-.9zM7.5 18a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM13 11v2h6v-2zm0 4v2h6v-2z"/></svg>רדיו</button>
   <button class="nb" data-view="add"><svg viewBox="0 0 24 24"><path d="M11 5h2v6h6v2h-6v6h-2v-6H5v-2h6z"/></svg>הוספה</button>
   <button class="nb" data-view="settings"><svg viewBox="0 0 24 24"><path d="M19.4 13a7.6 7.6 0 0 0 0-2l2.1-1.6-2-3.5-2.5 1a7.5 7.5 0 0 0-1.7-1L15 3h-4l-.4 2.7a7.5 7.5 0 0 0-1.7 1l-2.5-1-2 3.5L6.6 11a7.6 7.6 0 0 0 0 2l-2.1 1.6 2 3.5 2.5-1c.5.4 1.1.7 1.7 1L11 21h4l.4-2.7c.6-.3 1.2-.6 1.7-1l2.5 1 2-3.5zM13 15.5a3.5 3.5 0 1 1 0-7 3.5 3.5 0 0 1 0 7z" transform="translate(-1 0)"/></svg>הגדרות</button>
@@ -356,7 +356,7 @@ label.row{cursor:pointer}
       <div class="row"><span>תצוגת טלוויזיה</span><span></span>
         <div class="seg" id="tvSeg"><button data-tv="auto">אוטומטי</button><button data-tv="on">פעיל</button><button data-tv="off">כבוי</button></div></div>
       <div class="row" id="instRow"><span id="instTxt">האפליקציה מותקנת</span><button class="btn2" id="instBtn" hidden>התקן</button></div>
-      <p class="about"><b>גרסה 10.12.2026 15:05</b><br>הזיהוי רץ כולו במכשיר: מודל AI לסיווג קול, ניתוח האות (סטריאו, דינמיקה ותדרי קול) ולמידה של כל תחנה לפי שעה. אין שרת ואין עלות. מאגר התחנות: radio-browser.info.</p>
+      <p class="about"><b>גרסה 10.12.2026 15:10</b><br>הזיהוי רץ כולו במכשיר: מודל AI לסיווג קול, ניתוח האות (סטריאו, דינמיקה ותדרי קול) ולמידה של כל תחנה לפי שעה. אין שרת ואין עלות. מאגר התחנות: radio-browser.info.</p>
     </div>
   </div>
 </section>
@@ -435,6 +435,15 @@ label.row{cursor:pointer}
   <p id="popTxt">גישה מהירה ממסך הבית, מסך מלא, והמוזיקה ממשיכה גם כשהמסך כבוי.</p>
   <div class="acts" id="popActs"><button class="no" id="popNo">לא עכשיו</button><button class="yes" id="popYes">התקן</button></div>
 </div>
+
+<!-- ============ NEW VERSION BAR ============ -->
+<style>
+.upd{position:fixed;top:calc(.6rem + var(--safeT));left:50%;transform:translateX(-50%);z-index:11;display:flex;align-items:center;gap:.7rem;
+  padding:.45rem .5rem .45rem .9rem;background:var(--ink);color:var(--bg);border-radius:99rem;box-shadow:0 .6rem 1.8rem rgba(0,0,0,.3);
+  font-size:.88rem;font-weight:500;white-space:nowrap;animation:fade .3s}
+.upd button{min-height:2.2rem;padding:0 1rem;border-radius:99rem;background:var(--acc);color:#fff;font-weight:500}
+</style>
+<div class="upd" id="upd" role="status" hidden><span>יש גרסה חדשה</span><button id="updBtn">רענן</button></div>
 
 <!-- ============ TV ============ -->
 <style>
@@ -2200,6 +2209,44 @@ registerProcessor('tap',Tap);`;
   addEventListener("beforeinstallprompt", () => setTimeout(() => showPop2(false), 2500));
   addEventListener("appinstalled", hidePop2);
   if (isIOS && !standalone && /Safari/.test(navigator.userAgent) && !/CriOS|FxiOS|EdgiOS/.test(navigator.userAgent)) setTimeout(() => showPop2(true), 3e3);
+  const BUILD = "10.12.2026 15:10";
+  async function checkVersion() {
+    if (!location.protocol.startsWith("http")) return;
+    try {
+      const r = await fetch("version.json", { cache: "no-store" });
+      if (!r.ok) return;
+      const v = String((await r.json()).v || "");
+      if (!v || v === BUILD) return;
+      let tried = "";
+      try {
+        tried = sessionStorage.getItem("rm.reloadFor") || "";
+      } catch {
+      }
+      if (tried === v) return;
+      if (!playing) {
+        try {
+          sessionStorage.setItem("rm.reloadFor", v);
+        } catch {
+        }
+        location.reload();
+        return;
+      }
+      $("#upd").hidden = false;
+    } catch {
+    }
+  }
+  $("#updBtn").onclick = () => {
+    try {
+      sessionStorage.setItem("rm.reloadFor", "");
+    } catch {
+    }
+    location.reload();
+  };
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "visible") checkVersion();
+  });
+  setInterval(checkVersion, 30 * 6e4);
+  setTimeout(checkVersion, 5e3);
   applyTV2();
   if (isTV() && !store.get("tvInit", false)) {
     cfg.mon = 0;
