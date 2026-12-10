@@ -2,6 +2,9 @@
 import re, subprocess, pathlib
 root = pathlib.Path(__file__).parent
 src = (root/'src/app.html').read_text()
+import datetime, zoneinfo
+stamp = datetime.datetime.now(zoneinfo.ZoneInfo('Asia/Jerusalem')).strftime('%d.%m.%Y %H:%M')
+src = src.replace('__BUILD__', stamp)
 blocks = list(re.finditer(r'<script>\n\{\n(.*?)\n\}\n</script>', src, re.S))
 assert len(blocks) == 1, len(blocks)
 code = '{\n' + blocks[0].group(1) + '\n}'

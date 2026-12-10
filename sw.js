@@ -1,7 +1,7 @@
 // רק מוזיקה – service worker
 // The app shell works offline; the AI model and libraries are cached after the first load.
 // Radio streams and the station directory always go straight to the network.
-const SHELL_CACHE = 'rm-shell-v4';
+const SHELL_CACHE = 'rm-shell-v5';
 const LIB_CACHE = 'rm-lib-v1';
 const SHELL = ['./', 'index.html', 'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/maskable-512.png', 'icons/apple-touch-icon.png'];
 const LIB = /^https:\/\/(cdn\.jsdelivr\.net\/npm\/(@mediapipe\/tasks-audio|hls\.js)@|storage\.googleapis\.com\/mediapipe-models\/|fonts\.(googleapis|gstatic)\.com\/)/;
@@ -21,7 +21,8 @@ self.addEventListener('activate', e => {
 async function networkFirst(req) {
   const cache = await caches.open(SHELL_CACHE);
   try {
-    const res = await fetch(req);
+    // always ask the server (skip the browser's HTTP cache) so a new version shows on the next open
+    const res = await fetch(req.url, { cache: 'no-store', credentials: 'same-origin' });
     if (res.ok) cache.put(req, res.clone());
     return res;
   } catch {
